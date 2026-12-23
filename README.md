@@ -1,113 +1,70 @@
-# Gemini API skills
+# Bombies: Dead Zone
 
-A library of skills for the Gemini API, SDK and model interactions.
+Made by Bomba
 
-## About
+![A hazmat engineer facing Bombies in a flooded parking garage](assets/ui/key_art.jpg)
 
-LLMs have fixed knowledge, being trained at a specific point in time. Software
-dev is fast paced and changes often, where new libraries are launched every day
-and best practices evolve quickly.
+You're the rogue hazmat engineer, trapped in a flooded underground parking
+garage. Hold out for three rounds of Bombies and the exit opens.
 
-This leaves a knowledge gap that language models can't solve on their own. For
-example, models don't know about themselves when they're trained, and they
-aren't necessarily aware of subtle changes in best practices (like [thought
-circulation](https://ai.google.dev/gemini-api/docs/thought-signatures)) or SDK
-changes.
+The longer a round runs, the faster new ones show up. If it runs too long, they
+mutate.
 
-[Skills](https://agentskills.io/) are a lightweight technique for adding
-relevant context to your agents. This repo contains skills related to building
-apps powered by the Gemini API.
+## Download (Android)
 
-### Performance
+1. Open [Releases](https://github.com/bombarules/Bombies-Dead-Zone/releases) and pick the newest build.
+2. Download `bombies-dead-zone-debug.apk` and open it on your phone.
+3. If Android asks, allow installs from your browser.
 
-Our evaluations found that adding this skill improved an agent's ability to
-generate correct API code following best practices to 87% with Gemini 3 Flash
-and 96% with Gemini 3.1 Pro. For more details, see our blog post:
-[Closing the knowledge gap with agent skills](https://developers.googleblog.com/closing-the-knowledge-gap-with-agent-skills/).
+It needs a 64-bit Android phone or tablet. These are test builds, so if a new
+one won't install over the old one, uninstall the old one first.
 
-## Skills in this repo
+## The Bombies
 
-> [!IMPORTANT]
-> The `vertex-ai-api-dev` skill has moved to
-> [skills/cloud/gemini-api](https://github.com/google/skills/tree/main/skills/cloud/gemini-api).
+| Type | Shows up | Watch out for |
+|---|---|---|
+| Shambler | Round 1 | Comes in numbers |
+| Runner | Round 2 | Water doesn't slow it down |
+| Tank | Round 3 | Slow, but takes the most damage and hits hardest |
 
-| Skill | Description |
-| :--- | :--- |
-| [`gemini-api-dev`](skills/gemini-api-dev) | Skill for building apps with the [Gemini API](https://ai.google.dev/gemini-api/docs/interactions?ua=chat) (Interactions API). Covers text generation, multi-turn chat, streaming, function calling, structured output, image generation, speech generation (TTS), Voice Design, Voice Replication, managed agents, Deep Research, deprecated model guardrails, and both Python and TypeScript SDKs. |
-| [`gemini-live-api-dev`](skills/gemini-live-api-dev) | Skill for building real-time, bidirectional streaming apps with the Gemini Live API. Covers WebSocket-based audio/video/text streaming, voice activity detection, native audio features, function calling, and session management. |
-| [`gemini-omni-flash-api`](skills/gemini-omni-flash-api) | Specialized generative AI video skill focused on Gemini Omni 1.1 Flash (`gemini-omni-1.1-flash`), video editing, image and video referenced generation, first and last frame transitions, and video extensions using the Interactions API. |
+## Your gear
 
-## Installation
+- Rifle with a 30-round magazine
+- 3 toxic grenades that leave an acid cloud
+- 4 proximity mines
+- 3 acid traps
 
-You can install these skills across your preferred AI coding assistants and package managers:
+You get one more grenade, mine and acid trap after rounds 1 and 2.
 
-### Using [Vercel skills CLI](https://skills.sh)
+## Controls
 
-```sh
-# Interactively browse and install skills.
-npx skills add google-gemini/gemini-skills --list
+| Action | Phone | Keyboard and mouse |
+|---|---|---|
+| Move | Left thumb stick | W A S D |
+| Look | Drag on the right side | Mouse |
+| Fire | FIRE | Left click |
+| Aim | ADS | Hold right click |
+| Reload | RELOAD | R |
+| Grenade | GREN | G |
+| Mine | MINE | 1 |
+| Acid trap | ACID | 2 |
+| Place last trap again | | Q |
+| Jump | JUMP | Space |
+| Sprint | SPRINT | Shift |
+| Change view | VIEW | V |
+| Flashlight | LIGHT | F |
+| Play again after a win or loss | Tap | R |
 
-# Install a specific skill (e.g., gemini-api-dev).
-npx skills add google-gemini/gemini-skills --skill gemini-api-dev
-```
+## Open the project
 
-### Using [Context7 skills CLI](https://context7.com)
+Open `project.godot` in Summer Engine or Godot 4.6. Every change to `main`
+builds a new Android version automatically.
 
-```sh
-# Interactively browse and install skills.
-npx ctx7 skills install /google-gemini/gemini-skills
+## Credits
 
-# Install a specific skill (e.g., gemini-api-dev).
-npx ctx7 skills install /google-gemini/gemini-skills gemini-api-dev
-```
+Made by Bomba. Creator: "Bomba".
+Contact: freechugs@gmail.com
 
-### Antigravity
-
-The Gemini skills come bundled with Antigravity, find them under
-⚙️ → Customizations → Build with Google Plugins.
-
-Or install through the AGY CLI:
-
-```sh
-# Install it directly
-agy plugin install https://github.com/google-gemini/gemini-skills
-```
-
-### Claude Code
-
-```sh
-# Register the marketplace
-/plugin marketplace add google-gemini/gemini-skills
-
-# Install the plugin
-/plugin install gemini-skills@gemini-skills
-```
-
-### Cursor
-
-Install directly from the Cursor plugin directory or via the editor command:
-
-```text
-/add-plugin google-gemini/gemini-skills
-```
-
-### OpenAI Codex
-
-```sh
-# Add the marketplace source
-codex plugin marketplace add https://github.com/google-gemini/gemini-skills
-
-# Install the plugin
-codex plugin add gemini-skills@gemini-skills
-```
-
-## More info
-
-You can find additional information about setting up your coding assistant with
-Gemini API MCP and Skills in [the docs](https://ai.google.dev/gemini-api/docs/coding-agents).
-
-## Disclaimer
-
-This is not an officially supported Google product. This project is not
-eligible for the [Google Open Source Software Vulnerability Rewards
-Program](https://bughunters.google.com/open-source-security).
+The `SKILL`, `migration`, `plugin` and `marketplace` files in this folder are
+not part of the game. They come from Google's Gemini API skills project, which
+uses the Apache 2.0 license in `LICENSE`.
