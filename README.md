@@ -65,6 +65,6 @@ builds a new Android version automatically.
 Made by Bomba. Creator: "Bomba".
 Contact: freechugs@gmail.com
 
-The `SKILL`, `migration`, `plugin` and `marketplace` files in this folder are
-not part of the game. They come from Google's Gemini API skills project, which
-uses the Apache 2.0 license in `LICENSE`.
+`generate_video.py`, `prep_video.py` and `inspect_video.py` are not part of the
+game. They came with files from Google's Gemini API skills project, which uses
+the Apache 2.0 license in `LICENSE`.
