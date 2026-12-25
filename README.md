@@ -4,11 +4,12 @@ Made by Bomba
 
 ![A hazmat engineer facing Bombies in a flooded parking garage](assets/ui/key_art.jpg)
 
-You're the rogue hazmat engineer, trapped in a flooded underground parking
-garage. Hold out for three rounds of Bombies and the exit opens.
+You lead a three-person squad of survivors through six locations, from a flooded
+underground garage to a last stand behind a street barricade. Every location ends
+with a Brute.
 
-The longer a round runs, the faster new ones show up. If it runs too long, they
-mutate.
+The longer a fight runs, the faster new Bombies show up. If it runs too long, they
+mutate: arms stretch into hooks, spikes split out of their backs, their veins light up.
 
 ## Download (Android)
 
@@ -19,22 +20,45 @@ mutate.
 It needs a 64-bit Android phone or tablet. These are test builds, so if a new
 one won't install over the old one, uninstall the old one first.
 
+## The run
+
+| # | Location | What happens |
+|---|---|---|
+| 1 | Flooded garage | Three rounds in knee-deep water, then the Brute |
+| 2 | Flooded sewer | Dark tunnels. They come up out of the water and out of the side pipes |
+| 3 | Collapsed factory | Three halls. Each door seals behind you |
+| 4 | Power station | Restart three turbines (hold USE) while the horde keeps coming |
+| 5 | Collapsed overpass | Out in the open. They climb up over the railings |
+| 6 | The barricade | The last stand. Repair the barricades between waves |
+
+Your progress is saved after every wave, so you can close the game and pick up
+with **Continue**. Choose Easy, Normal or Hard on the title screen; your best run
+time is kept for each.
+
+## The squad
+
+Press SWAP (Tab) between waves to change who you play. The other two fight beside
+you. You only lose when all three are down.
+
+| Member | Main weapon | Second weapon | Extras |
+|---|---|---|---|
+| Hazmat engineer | Rifle | Acid sprayer (short range, slows and melts) | Toxic grenades, mines, acid traps |
+| Veteran | Pump shotgun | Battle rifle | Frag grenades, takes the most damage |
+| Street survivor | Pistol | Machete | Frag grenades, fastest on foot |
+
 ## The Bombies
 
-| Type | Shows up | Watch out for |
-|---|---|---|
-| Shambler | Round 1 | Comes in numbers |
-| Runner | Round 2 | Water doesn't slow it down |
-| Tank | Round 3 | Slow, but takes the most damage and hits hardest |
+| Type | Watch out for |
+|---|---|
+| Shambler | Comes in numbers |
+| Runner | Fast, and water doesn't slow it down |
+| Tank | Slow, but takes the most damage and hits hardest |
+| Spitter | Spits acid from a distance |
+| Screamer | Its scream drives the others into a frenzy |
+| Brute | The boss at the end of every location. It charges when it roars |
 
-## Your gear
-
-- Rifle with a 30-round magazine
-- 3 toxic grenades that leave an acid cloud
-- 4 proximity mines
-- 3 acid traps
-
-You get one more grenade, mine and acid trap after rounds 1 and 2.
+Red barrels explode and set each other off. Shoot a car with a live alarm and every
+Bombie nearby goes for the car. Blast a cracked pillar enough and it comes down.
 
 ## Controls
 
@@ -45,15 +69,19 @@ You get one more grenade, mine and acid trap after rounds 1 and 2.
 | Fire | FIRE | Left click |
 | Aim | ADS | Hold right click |
 | Reload | RELOAD | R |
+| Switch weapon | WPN | X or mouse wheel |
+| Take cover | COVER | C |
+| Use (turbines, repairs) | Hold USE | Hold E |
 | Grenade | GREN | G |
 | Mine | MINE | 1 |
 | Acid trap | ACID | 2 |
 | Place last trap again | | Q |
+| Swap squad member | SWAP | Tab |
 | Jump | JUMP | Space |
 | Sprint | SPRINT | Shift |
 | Change view | VIEW | V |
 | Flashlight | LIGHT | F |
-| Play again after a win or loss | Tap | R |
+| Continue after a win or loss | Tap | R |
 
 ## Open the project
 

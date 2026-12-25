@@ -66,6 +66,10 @@ func _layout() -> void:
 	_add("sprint", "SPRINT", Vector2(70, h - 360), 38, false, true)
 	_add("view", "VIEW", Vector2(w - 145, 128), 30, false, false)
 	_add("light", "LIGHT", Vector2(w - 70, 128), 30, false, false)
+	_add("swap", "SWAP", Vector2(w - 220, 128), 30, false, false)
+	_add("wpn", "WPN", Vector2(w - 160, h - 345), 34, false, false)
+	_add("cover", "COVER", Vector2(w - 300, h - 345), 34, false, false)
+	_add("use", "USE", Vector2(200, h - 360), 38, true, false)
 	for b in _buttons:
 		if prev.has(b["id"]):
 			b["on"] = prev[b["id"]][0]
@@ -219,6 +223,15 @@ func _press(b: Dictionary) -> void:
 			player.toggle_view()
 		"light":
 			player.toggle_flashlight()
+		"swap":
+			if game != null:
+				game.request_swap()
+		"wpn":
+			player.switch_weapon()
+		"cover":
+			player.toggle_cover()
+		"use":
+			player.use_held = true
 
 func _release(b: Dictionary) -> void:
 	b["touch"] = -1
@@ -228,6 +241,9 @@ func _release(b: Dictionary) -> void:
 				player.set_firing(false)
 		"jump":
 			Input.action_release("jump")
+		"use":
+			if is_instance_valid(player):
+				player.use_held = false
 
 func _release_all() -> void:
 	for a in ["move_left", "move_right", "move_forward", "move_back", "jump", "sprint"]:

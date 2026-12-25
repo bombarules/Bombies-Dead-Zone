@@ -119,15 +119,8 @@ func _trigger() -> void:
 
 func _explode() -> void:
 	var origin := global_position
-	# Damage falloff.
-	for body in get_tree().get_nodes_in_group("bombie"):
-		if body is Bombie and not (body as Bombie)._dead:
-			var d := (body as Bombie).global_position.distance_to(origin)
-			if d <= 3.5:
-				(body as Bombie).take_damage(120.0 * (1.0 - d / 5.0))
-	# Flash + expanding ring, then remove.
-	if _sfx != null:
-		_sfx.play("boom")
+	# Combo: a mine inside an acid cloud turns the cloud into a fireball; barrels chain.
+	Destructibles.explode(get_tree(), get_parent(), origin, 3.8, 120.0, _sfx, false, self)
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(1.0, 0.6, 0.2)
 	flash.light_energy = 6.0
