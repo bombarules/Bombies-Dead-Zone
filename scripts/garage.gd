@@ -31,6 +31,9 @@ func _ready() -> void:
 	_build_water()
 	_build_lights()
 	_build_exit()
+	_build_barrels([Vector3(-18.5, 0, -6), Vector3(-18.5, 0, -5.2), Vector3(4, 0, -16.5), Vector3(18.5, 0, 6),
+		Vector3(-3, 0, 4.8), Vector3(10.5, 0, -4.6), Vector3(-10.4, 0, 12.6)])
+	_build_atmosphere()
 	spawn_points = [
 		Vector3(-19, 0, -15), Vector3(19, 0, -15), Vector3(-19, 0, 15),
 		Vector3(19, 0, 15), Vector3(0, 0, -16), Vector3(-14, 0, 0),
@@ -39,6 +42,53 @@ func _ready() -> void:
 
 func get_player_spawn() -> Vector3:
 	return Vector3(0, 0.1, 14)
+
+# --- level interface (shared with Factory) ----------------------------------
+func level_name() -> String:
+	return "garage"
+
+func get_mate_spawn() -> Vector3:
+	return Vector3(-2.6, 0.05, 15.0)   # on your left, out of the over-the-shoulder camera
+
+func water_y() -> float:
+	return WATER_Y
+
+# The whole ground floor is flooded; the mezzanine and the top of the ramp are dry.
+func in_water(p: Vector3) -> bool:
+	return absf(p.x) < SIZE_X * 0.5 and absf(p.z) < SIZE_Z * 0.5 and p.y < 0.6
+
+# How a location plays: "rounds" (waves, then the Brute), "rooms" (factory halls),
+# "generators" (power station), "barricade" (final stand).
+func mode() -> String:
+	return "rounds"
+
+func waves() -> int:
+	return 3
+
+# Movement multiplier for whoever is standing at p (deep water is slower).
+func wade_factor(p: Vector3) -> float:
+	return 0.8 if in_water(p) else 1.0
+
+# Look of the location: background, ambient, fog, moonlight.
+func env_settings() -> Dictionary:
+	return {"bg": Color(0.015, 0.02, 0.025), "ambient": Color(0.42, 0.45, 0.42), "ambient_energy": 0.5,
+		"fog": Color(0.09, 0.11, 0.1), "fog_density": 0.025, "sun": Color(0.6, 0.65, 0.7), "sun_energy": 0.25}
+
+func intro_text() -> String:
+	return "BOMBIES: DEAD ZONE — hold the flooded garage"
+
+func intro_art() -> String:
+	return ""
+
+func exit_point() -> Vector3:
+	return Vector3(18, 0, -15.8)
+
+func boss_spawn_point(away_from: Vector3) -> Vector3:
+	var best := Vector3(-19, 0, -15)
+	for p in [Vector3(-19, 0, -15), Vector3(19, 0, -15), Vector3(-19, 0, 15), Vector3(0, 0, -16)]:
+		if p.distance_to(away_from) > best.distance_to(away_from):
+			best = p
+	return best
 
 func random_spawn_point(min_dist_to: Vector3, min_dist: float) -> Vector3:
 	var candidates: Array[Vector3] = []
@@ -49,7 +99,12 @@ func random_spawn_point(min_dist_to: Vector3, min_dist: float) -> Vector3:
 		return spawn_points[randi() % spawn_points.size()]
 	return candidates[randi() % candidates.size()]
 
+var _exit_door: StaticBody3D
+
 func set_exit_open(open: bool) -> void:
+	if open and _exit_door != null:
+		var tw := create_tween()
+		tw.tween_property(_exit_door, "position:y", 5.2, 1.6).set_trans(Tween.TRANS_SINE)
 	if open:
 		_exit_light.light_color = Color(0.2, 1.0, 0.35)
 		_exit_light.light_energy = 4.0
@@ -57,6 +112,8 @@ func set_exit_open(open: bool) -> void:
 		_exit_sign_mat.emission_enabled = true
 
 func _process(delta: float) -> void:
+	if _flicker_light == null:
+		return
 	# Red emergency light flicker: mostly on, with irregular dropouts.
 	_flicker_t += delta
 	var f := 1.0
@@ -158,11 +215,21 @@ func _build_shell(concrete: Material, dark: Material) -> void:
 	_add_box(Vector3(1.0, WALL_H, SIZE_Z + 1.0), Vector3(-half_x, WALL_H / 2.0, 0), dark)
 	_add_box(Vector3(1.0, WALL_H, SIZE_Z + 1.0), Vector3(half_x, WALL_H / 2.0, 0), dark)
 
+const CRACKED_PILLARS := [Vector2(-8, -4), Vector2(8, 4), Vector2(0, -12)]
+
 func _build_pillars(mat: Material) -> void:
-	for x in [-16.0, -8.0, 0.0, 8.0, 16.0]:
-		for z in [-12.0, -4.0, 4.0, 12.0]:
+	for x: float in [-16.0, -8.0, 0.0, 8.0, 16.0]:
+		for z: float in [-12.0, -4.0, 4.0, 12.0]:
 			if absf(x) < 2.0 and absf(z - 12.0) < 2.0:
 				continue # keep the player spawn clear
+			if Vector2(x, z) in CRACKED_PILLARS:
+				# a damaged pillar: explosions bring it down
+				var cp := Destructibles.CrackingPillar.new()
+				cp.mat = mat
+				cp.size = Vector3(1.1, WALL_H, 1.1)
+				cp.position = Vector3(x, WALL_H / 2.0, z)
+				add_child(cp)
+				continue
 			_add_box(Vector3(1.1, WALL_H, 1.1), Vector3(x, WALL_H / 2.0, z), mat)
 			# yellow-black hazard band around the base of every pillar
 			_add_mesh(_hazard_band_mesh(), Vector3(x, 0.75, z), _hazard_mat())
@@ -203,10 +270,12 @@ func _build_cars(rust: Material) -> void:
 		[Vector3(-6, 0.55, 9), 0.05], [Vector3(9, 0.55, 11), 0.2],
 		[Vector3(16, 0.55, -4), 1.57], [Vector3(-17, 0.55, -13), -0.4],
 	]
-	for spot in spots:
+	for i in spots.size():
+		var spot: Array = spots[i]
 		var pos: Vector3 = spot[0]
 		var rot_y: float = spot[1]
-		var car := StaticBody3D.new()
+		# three of the cars still have a live alarm
+		var car: StaticBody3D = Destructibles.AlarmCar.new() if i in [1, 5, 7] else StaticBody3D.new()
 		car.position = pos
 		car.rotation.y = rot_y
 		var body_mi := MeshInstance3D.new()
@@ -251,8 +320,14 @@ func _build_debris(mat: Material) -> void:
 	_add_box(Vector3(1.2, 1.2, 1.2), Vector3(18, 1.8, 12.7), mat)
 
 func _build_water() -> void:
-	var shader := Shader.new()
-	shader.code = """
+	_water_plane(Vector2(SIZE_X, SIZE_Z), Vector3(0, WATER_Y, 0))
+
+static var _water_shader: Shader
+
+func _water_plane(size: Vector2, pos: Vector3, shallow := Color(0.12, 0.19, 0.10, 0.78), deep := Color(0.03, 0.06, 0.04, 0.9)) -> MeshInstance3D:
+	if _water_shader == null:
+		_water_shader = Shader.new()
+		_water_shader.code = """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx;
 uniform vec4 shallow_color : source_color = vec4(0.12, 0.19, 0.10, 0.78);
@@ -275,19 +350,39 @@ void fragment() {
 }
 """
 	var mat := ShaderMaterial.new()
-	mat.shader = shader
+	mat.shader = _water_shader
+	mat.set_shader_parameter("shallow_color", shallow)
+	mat.set_shader_parameter("deep_color", deep)
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(SIZE_X, SIZE_Z)
-	plane.subdivide_width = 24
-	plane.subdivide_depth = 20
+	plane.size = size
+	plane.subdivide_width = clampi(int(size.x / 2.0), 4, 32)
+	plane.subdivide_depth = clampi(int(size.y / 2.0), 4, 40)
 	var mi := MeshInstance3D.new()
 	mi.mesh = plane
 	mi.material_override = mat
-	mi.position = Vector3(0, WATER_Y, 0)
+	mi.position = pos
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(mi)
+	return mi
+
+func _build_barrels(spots: Array) -> void:
+	for p: Vector3 in spots:
+		var b := Destructibles.ExplosiveBarrel.new()
+		b.position = p
+		b.rotation.y = randf() * TAU
+		add_child(b)
+
+# Haze hanging in the air and shafts of light under the tube lights (faked volumetrics:
+# the Compatibility renderer has no volumetric fog).
+func _build_atmosphere() -> void:
+	for lp in _light_spots:
+		Atmos.shaft(self, lp[0] + Vector3(0, 0.15, 0), lp[1], 4.3, 1.9)
+	Atmos.haze(self, Vector3(0, 1.4, 0), Vector3(SIZE_X - 4.0, 2.4, SIZE_Z - 4.0), Color(0.55, 0.55, 0.5), 22)
+
+var _light_spots: Array = []
 
 func _tube_light(pos: Vector3, color: Color, energy: float) -> OmniLight3D:
+	_light_spots.append([pos, color])
 	var light := OmniLight3D.new()
 	light.position = pos
 	light.light_color = color
@@ -341,13 +436,41 @@ func _emergency_lamp(pos: Vector3) -> void:
 	l.omni_range = 10.0
 	add_child(l)
 
+# A sealed exit (door + green sign + light) that set_exit_open() raises. rot_y faces the room.
+func _make_exit(door_pos: Vector3, rot_y: float = 0.0) -> void:
+	var door_mat := StandardMaterial3D.new()
+	door_mat.albedo_color = Color(0.12, 0.14, 0.12)
+	door_mat.roughness = 0.6
+	door_mat.metallic = 0.4
+	_exit_door = _add_box(Vector3(2.4, 3.4, 0.4), door_pos + Vector3(0, 1.7, 0), door_mat, true, rot_y)
+	_exit_sign_mat = StandardMaterial3D.new()
+	_exit_sign_mat.albedo_color = Color(0.05, 0.2, 0.08)
+	_exit_sign_mat.emission_enabled = true
+	_exit_sign_mat.emission = Color(0.1, 0.6, 0.2)
+	_exit_sign_mat.emission_energy_multiplier = 1.5
+	var fwd := Vector3(sin(rot_y), 0, cos(rot_y))
+	var sign := BoxMesh.new()
+	sign.size = Vector3(1.6, 0.5, 0.1)
+	var mi := MeshInstance3D.new()
+	mi.mesh = sign
+	mi.material_override = _exit_sign_mat
+	mi.position = door_pos + Vector3(0, 3.9, 0) + fwd * 0.25
+	mi.rotation.y = rot_y
+	add_child(mi)
+	_exit_light = OmniLight3D.new()
+	_exit_light.position = door_pos + Vector3(0, 3.6, 0) + fwd * 1.4
+	_exit_light.light_color = Color(0.2, 1.0, 0.35)
+	_exit_light.light_energy = 0.8
+	_exit_light.omni_range = 8.0
+	add_child(_exit_light)
+
 func _build_exit() -> void:
 	# Stairwell door + EXIT sign on the north-east wall.
 	var door_mat := StandardMaterial3D.new()
 	door_mat.albedo_color = Color(0.12, 0.14, 0.12)
 	door_mat.roughness = 0.6
 	door_mat.metallic = 0.4
-	_add_box(Vector3(2.4, 3.4, 0.4), Vector3(18, 1.7, -17.4), door_mat)
+	_exit_door = _add_box(Vector3(2.4, 3.4, 0.4), Vector3(18, 1.7, -17.4), door_mat)
 	_exit_sign_mat = StandardMaterial3D.new()
 	_exit_sign_mat.albedo_color = Color(0.05, 0.2, 0.08)
 	_exit_sign_mat.emission_enabled = true

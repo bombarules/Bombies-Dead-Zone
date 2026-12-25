@@ -6,6 +6,11 @@ extends CanvasLayer
 
 signal deployed
 
+var continue_run := false     # read by DeadZone when deployed fires
+var _menu: VBoxContainer
+var _diff_btn: Button
+var _best: Label
+
 const INTRO := "res://assets/ui/intro.ogv"
 const KEY_ART := "res://assets/ui/key_art.jpg"
 
@@ -80,7 +85,7 @@ func _build_title() -> void:
 	_title.add_child(box)
 	box.add_child(_label("BOMBIES", 76, Color(0.92, 0.88, 0.2)))
 	box.add_child(_label("DEAD ZONE", 46, Color(1.0, 0.3, 0.2)))
-	var sub := _label("Hold the flooded garage. Three rounds. They change while you fight.", 18, Color(0.9, 0.9, 0.85))
+	var sub := _label("Six locations between you and the way out. Hold the line. They change while you fight.", 18, Color(0.9, 0.9, 0.85))
 	sub.custom_minimum_size = Vector2(520, 0)
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(sub)
@@ -89,6 +94,79 @@ func _build_title() -> void:
 	_prompt.offset_left = 60
 	_prompt.offset_top = -90
 	_title.add_child(_prompt)
+	# menu: Continue (if there's a checkpoint) / New game / Difficulty, plus records + controls
+	_menu = VBoxContainer.new()
+	_menu.add_theme_constant_override("separation", 10)
+	box.add_child(_spacer(26))
+	box.add_child(_menu)
+	var touch := TouchControls.is_touch_device()
+	var fs := 30 if touch else 24
+	if Settings.has_checkpoint():
+		var cp := Settings.checkpoint()
+		var where: String = DeadZone.LOCATION_NAMES.get(DeadZone.LOCATIONS[clampi(int(cp.get("loc_index", 0)), 0, 5)], "")
+		var wv := int(cp.get("wave", 0))
+		_menu.add_child(_button("CONTINUE  —  %s%s" % [where, ("  ·  wave %d" % (wv + 1)) if wv > 0 else ""], fs, _on_continue))
+	_menu.add_child(_button("NEW GAME", fs, _on_new))
+	_diff_btn = _button("", fs, _on_diff)
+	_menu.add_child(_diff_btn)
+	_best = _label("", 18, Color(0.85, 0.85, 0.8))
+	box.add_child(_best)
+	var help := _label("" if touch else "WASD move · mouse aim · LMB fire · RMB aim · R reload · X switch weapon · C cover · E use · G grenade · 1/2 traps · TAB swap · V view · F light", 15, Color(0.75, 0.78, 0.72))
+	help.custom_minimum_size = Vector2(560, 0)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(help)
+	box.add_child(_label("Made by Bomba", 15, Color(0.95, 0.8, 0.3)))
+	_refresh_menu()
+
+func _spacer(h: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, h)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+func _button(text: String, size: int, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_color_override("font_color", Color(0.95, 0.9, 0.75))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.85, 0.2))
+	b.add_theme_color_override("font_focus_color", Color(1.0, 0.85, 0.2))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0.45)
+	sb.border_color = Color(0.9, 0.75, 0.2, 0.0)
+	sb.set_border_width_all(2)
+	sb.set_content_margin_all(10)
+	var sbh := sb.duplicate()
+	sbh.border_color = Color(0.95, 0.8, 0.2, 0.9)
+	sbh.bg_color = Color(0.1, 0.08, 0.0, 0.6)
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", sbh)
+	b.add_theme_stylebox_override("focus", sbh)
+	b.add_theme_stylebox_override("pressed", sbh)
+	b.custom_minimum_size = Vector2(460, 0)
+	b.pressed.connect(cb)
+	return b
+
+func _refresh_menu() -> void:
+	_diff_btn.text = "DIFFICULTY:  %s" % Settings.difficulty.to_upper()
+	var best := Settings.best_time()
+	var far := Settings.furthest()
+	_best.text = "BEST RUN (%s):  %s      FURTHEST:  %s" % [Settings.difficulty, Settings.fmt_time(best),
+		DeadZone.LOCATION_NAMES[DeadZone.LOCATIONS[far]] if far > 0 or best > 0.0 else "—"]
+
+func _on_diff() -> void:
+	Settings.cycle_difficulty()
+	_refresh_menu()
+
+func _on_new() -> void:
+	Settings.clear_checkpoint()
+	continue_run = false
+	_deploy()
+
+func _on_continue() -> void:
+	continue_run = true
+	_deploy()
 
 func _show_title() -> void:
 	if _phase != "intro":
@@ -101,7 +179,9 @@ func _show_title() -> void:
 	_title.visible = true
 	_title.modulate.a = 0.0
 	create_tween().tween_property(_title, "modulate:a", 1.0, 0.8)
-	_prompt.text = "TAP TO DEPLOY" if TouchControls.is_touch_device() else "PRESS ANY KEY / CLICK TO DEPLOY"
+	_prompt.text = ""
+	if _menu.get_child_count() > 0:
+		(_menu.get_child(0) as Button).grab_focus()
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -109,21 +189,24 @@ func _process(delta: float) -> void:
 		_prompt.modulate.a = 0.55 + 0.45 * sin(_t * 3.0)
 
 func _input(event: InputEvent) -> void:
+	if _phase != "intro":
+		return       # the menu buttons take mouse, touch and keyboard (arrows + enter)
 	var pressed: bool = (event is InputEventKey and event.pressed and not event.echo) \
 		or (event is InputEventMouseButton and event.pressed) \
 		or (event is InputEventScreenTouch and event.pressed)
 	if not pressed:
 		return
 	get_viewport().set_input_as_handled()
-	if _phase == "intro":
-		_show_title()
-	elif _phase == "title" and _t > 0.6:
-		_phase = "done"
-		var tw := create_tween()
-		tw.tween_property(self, "offset", Vector2.ZERO, 0.0)
-		for c in get_children():
-			if c is CanvasItem:
-				tw.parallel().tween_property(c, "modulate:a", 0.0, 0.5)
-		await tw.finished
-		deployed.emit()
-		queue_free()
+	_show_title()
+
+func _deploy() -> void:
+	if _phase != "title" or _t < 0.4:
+		return
+	_phase = "done"
+	var tw := create_tween()
+	for c in get_children():
+		if c is CanvasItem:
+			tw.parallel().tween_property(c, "modulate:a", 0.0, 0.5)
+	await tw.finished
+	deployed.emit()
+	queue_free()

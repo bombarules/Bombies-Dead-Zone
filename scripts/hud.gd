@@ -18,6 +18,16 @@ var _art_tween: Tween
 var _overlay_title: Label
 var _overlay_sub: Label
 var _crosshair: Control
+var _squad_label: Label
+var _weapon_label: Label
+var _hitmark: Control
+var _hitmark_t := 0.0
+var _objective_label: Label
+var _boss_bg: ColorRect
+var _boss_fill: ColorRect
+var _boss_label: Label
+var _boss_frac: float = 1.0
+var _fade: ColorRect
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -67,6 +77,38 @@ func _build() -> void:
 	dot.position = Vector2(-2, -2)
 	dot.size = Vector2(4, 4)
 	_crosshair.add_child(dot)
+	_weapon_label = _label("", Vector2.ZERO, fs.call(15), Color(1.0, 0.82, 0.35))
+	_weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# hitmarker: four short diagonal ticks around the crosshair
+	_hitmark = Control.new()
+	_hitmark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hitmark.visible = false
+	add_child(_hitmark)
+	for k in 4:
+		var t := ColorRect.new()
+		t.color = Color(1, 1, 1, 0.95)
+		t.size = Vector2(9, 2)
+		t.pivot_offset = Vector2(0, 1)
+		var ang := PI * 0.25 + k * PI * 0.5
+		t.position = Vector2(cos(ang), sin(ang)) * 9.0
+		t.rotation = ang
+		_hitmark.add_child(t)
+	# --- Squad status (under HP) + objective (under the round line) ---
+	_squad_label = _label("", Vector2.ZERO, fs.call(15), Color(0.85, 0.9, 0.85))
+	_objective_label = _label("", Vector2.ZERO, fs.call(17), Color(0.75, 0.95, 0.75))
+	_objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# --- Boss bar (top-centre, only during a boss fight) ---
+	_boss_bg = ColorRect.new()
+	_boss_bg.color = Color(0, 0, 0, 0.65)
+	_boss_bg.visible = false
+	add_child(_boss_bg)
+	_boss_fill = ColorRect.new()
+	_boss_fill.color = Color(0.75, 0.2, 0.08)
+	_boss_fill.visible = false
+	add_child(_boss_fill)
+	_boss_label = _label("THE BRUTE", Vector2.ZERO, fs.call(16), Color(1.0, 0.6, 0.35))
+	_boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_label.visible = false
 	# --- Message (above the bottom controls) ---
 	_msg_label = _label("", Vector2.ZERO, fs.call(22), Color(1, 0.85, 0.3))
 	_msg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -83,6 +125,10 @@ func _build() -> void:
 	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_art.modulate = Color(1, 1, 1, 0)
 	add_child(_art)
+	_fade = ColorRect.new()
+	_fade.color = Color(0, 0, 0, 0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_fade)
 	_overlay = Panel.new()
 	_overlay.visible = false
 	var style := StyleBoxFlat.new()
@@ -120,6 +166,21 @@ func _layout() -> void:
 	_gear_label.size = Vector2(340, 28)
 	_gear_label.position = Vector2(w - 340 - m, 10 + 44 * _ui * 0.85)
 	_crosshair.position = _vp * 0.5
+	_hitmark.position = _vp * 0.5
+	_weapon_label.size = Vector2(340, 24)
+	_weapon_label.position = Vector2(w - 340 - m, 10 + 44 * _ui * 0.85 + 24 * _ui)
+	_squad_label.position = Vector2(m + 4, m + 28 + 26 * _ui)
+	_objective_label.size = Vector2(w * 0.5, 30)
+	_objective_label.position = Vector2((w - _objective_label.size.x) * 0.5, 12 + 36 * _ui)
+	var bw := w * 0.36
+	_boss_bg.position = Vector2((w - bw) * 0.5, 12 + 70 * _ui)
+	_boss_bg.size = Vector2(bw, 16)
+	_boss_fill.position = _boss_bg.position + Vector2(2, 2)
+	_boss_fill.size = Vector2((bw - 4.0) * _boss_frac, 12)
+	_boss_label.size = Vector2(bw, 24)
+	_boss_label.position = _boss_bg.position + Vector2(0, 18)
+	_fade.position = Vector2.ZERO
+	_fade.size = _vp
 	_msg_label.size = Vector2(w * 0.5, 34)
 	_msg_label.position = Vector2((w - _msg_label.size.x) * 0.5, _vp.y * (0.25 if touch_mode else 0.88))
 	_vignette.position = Vector2.ZERO
@@ -148,6 +209,10 @@ func _label(text: String, pos: Vector2, size: int, color: Color, parent: Node = 
 	return l
 
 func _process(delta: float) -> void:
+	if _hitmark_t > 0.0:
+		_hitmark_t -= delta
+		if _hitmark_t <= 0.0:
+			_hitmark.visible = false
 	if _msg_timer > 0.0:
 		_msg_timer -= delta
 		if _msg_timer <= 0.0:
@@ -167,6 +232,62 @@ func set_hp(hp: float, max_hp: float) -> void:
 func set_round(round_num: int, total: int, enemies_left: int) -> void:
 	_round_label.text = "ROUND %d / %d   —   BOMBIES LEFT: %d" % [round_num, total, enemies_left]
 
+func set_status(text: String) -> void:
+	_round_label.text = text
+
+func set_objective(text: String) -> void:
+	_objective_label.text = text
+
+# Active member first, then whoever you left behind.
+func set_squad(active_name: String, mate_name: String, mate_hp: float, mate_alive: bool, can_swap: bool) -> void:
+	var mate := ("%s  %d HP" % [mate_name, int(mate_hp)]) if mate_alive else ("%s  DOWN" % mate_name)
+	var hint := ""
+	if can_swap and mate_alive:
+		hint = "   ·   SWAP ready (%s)" % ("SWAP" if touch_mode else "TAB")
+	_squad_label.text = "▶ %s\n   %s%s" % [active_name, mate, hint]
+	_squad_label.add_theme_color_override("font_color", Color(0.85, 0.9, 0.85) if mate_alive else Color(1.0, 0.45, 0.4))
+
+func set_squad_list(active_name: String, rows: Array, can_swap: bool) -> void:
+	var lines := "▶ %s" % active_name
+	var any_down := false
+	for r in rows:
+		if r[2]:
+			lines += "\n   %s  %d HP" % [r[0], int(r[1])]
+		else:
+			lines += "\n   %s  DOWN" % r[0]
+			any_down = true
+	if can_swap:
+		lines += "\n   SWAP ready (%s)" % ("SWAP" if touch_mode else "TAB")
+	_squad_label.text = lines
+	_squad_label.add_theme_color_override("font_color", Color(1.0, 0.75, 0.6) if any_down else Color(0.85, 0.9, 0.85))
+
+func set_weapon(name: String, melee: bool) -> void:
+	_weapon_label.text = name + ("" if touch_mode else "   [X]")
+	_ammo_label.visible = not melee
+
+func hitmarker(headshot: bool) -> void:
+	_hitmark.visible = true
+	_hitmark_t = 0.12
+	_hitmark.modulate = Color(1.0, 0.35, 0.25) if headshot else Color(1, 1, 1)
+	_hitmark.scale = Vector2.ONE * (1.35 if headshot else 1.0)
+
+func show_boss(on: bool, name: String = "THE BRUTE") -> void:
+	_boss_bg.visible = on
+	_boss_fill.visible = on
+	_boss_label.visible = on
+	_boss_label.text = name
+	if on:
+		set_boss_hp(1.0)
+
+func set_boss_hp(frac: float) -> void:
+	_boss_frac = clampf(frac, 0.0, 1.0)
+	_boss_fill.size = Vector2((_boss_bg.size.x - 4.0) * _boss_frac, 12)
+
+func fade(to_alpha: float, secs: float) -> Tween:
+	var tw := create_tween()
+	tw.tween_property(_fade, "color:a", to_alpha, secs)
+	return tw
+
 func set_ammo(mag: int, mag_size: int, grenades: int, mines: int, traps: int) -> void:
 	_ammo_label.text = "%d / %d" % [mag, mag_size]
 	_gear_label.text = "GND %d   ·   MIN %d   ·   ACID %d" % [grenades, mines, traps]
@@ -180,18 +301,20 @@ func damage_flash() -> void:
 	c.a = 0.45
 	_vignette.color = c
 
-func show_win() -> void:
+func show_win(run_time: float = -1.0, best: float = -1.0, new_best: bool = false) -> void:
 	_overlay_title.text = "DEAD ZONE CLEARED"
 	_overlay_title.add_theme_color_override("font_color", Color(0.4, 1.0, 0.4))
-	_overlay_sub.text = "Round 3 survived. The exit stairwell is open.\nNext: the collapsed factory — doors seal behind you.\n%s" % _restart_hint("run it back")
+	var times := "RUN  %s     BEST  %s%s" % [Settings.fmt_time(run_time), Settings.fmt_time(best), "   — NEW RECORD" if new_best else ""]
+	_overlay_sub.text = "The barricade held. The squad is out.\n%s\n%s" % [times, _restart_hint("run it back")]
 	show_art("res://assets/ui/corridor_push.jpg", 0.85)
 	_overlay.visible = true
 	_crosshair.visible = false
 
-func show_lose() -> void:
+func show_lose(where: String = "", has_checkpoint: bool = false) -> void:
 	_overlay_title.text = "SQUAD DOWN"
 	_overlay_title.add_theme_color_override("font_color", Color(1.0, 0.25, 0.2))
-	_overlay_sub.text = "The hazmat engineer is down and the horde keeps coming.\n%s" % _restart_hint("try again")
+	_overlay_sub.text = "The whole squad is down%s and the horde keeps coming.\n%s" % [(" in the " + where.to_lower()) if where != "" else "",
+		_restart_hint("go again from the last checkpoint" if has_checkpoint else "try again")]
 	show_art("res://assets/ui/squad_barricade.jpg", 0.8)
 	_overlay.visible = true
 	_crosshair.visible = false

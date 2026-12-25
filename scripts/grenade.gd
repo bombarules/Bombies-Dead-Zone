@@ -10,14 +10,16 @@ var velocity: Vector3 = Vector3.ZERO
 var _age: float = 0.0
 var _done: bool = false
 var _sfx: Sfx
+var kind: String = "toxic"   # "toxic" (engineer) | "frag" (veteran)
 
-func setup(vel: Vector3, sfx: Sfx) -> void:
+func setup(vel: Vector3, sfx: Sfx, p_kind: String = "toxic") -> void:
 	velocity = vel
 	_sfx = sfx
+	kind = p_kind
 
 func _ready() -> void:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.85, 0.7, 0.1)
+	mat.albedo_color = Color(0.85, 0.7, 0.1) if kind == "toxic" else Color(0.25, 0.3, 0.2)
 	mat.roughness = 0.4
 	mat.metallic = 0.3
 	var mi := MeshInstance3D.new()
@@ -39,6 +41,12 @@ func _physics_process(delta: float) -> void:
 
 func _detonate() -> void:
 	_done = true
+	if kind == "frag":
+		var p := Vector3(global_position.x, 0.4, global_position.z)
+		# Combo: a frag inside acid ignites it; barrels chain; pillars crack.
+		Destructibles.explode(get_tree(), get_parent(), p, 5.0, 140.0, _sfx, false, self)
+		queue_free()
+		return
 	var cloud := ToxicCloud.new()
 	get_parent().add_child(cloud)
 	cloud.global_position = Vector3(global_position.x, 0.15, global_position.z)

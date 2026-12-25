@@ -1,5 +1,9 @@
 """Procedural geometry kit for the hero (numpy). Used by gen_hero.py."""
 import numpy as np
+import os
+QUAL = float(os.environ.get("HERO_Q", "1"))      # <1 builds the lighter phone versions
+def _q(n, lo=3):
+    return max(lo, int(round(n*QUAL)))
 
 def rot_mat(rx=0, ry=0, rz=0):
     rx, ry, rz = np.radians([rx, ry, rz])
@@ -29,6 +33,7 @@ def grid_faces(nu, nv, wrap_u=False):
     return np.array(F, dtype=np.int64)
 
 def lathe(profile, seg=14):
+    seg = _q(seg, 6)
     """profile: list of (r, y) or (r, y, nr, ny). Revolved about Y. uv native = (u around, v along profile)."""
     prof = [tuple(p) for p in profile]
     n = len(prof)
@@ -55,6 +60,7 @@ def sgnpow(x, p):
     return np.sign(x)*np.abs(x)**p
 
 def superell(q=2.0, seg=16, rings=10, eps_pole=1e-3):
+    seg = _q(seg, 5); rings = _q(rings, 4)
     """unit superellipsoid (implicit |x|^q+|y|^q+|z|^q=1). Y is the pole axis. uv = (u, v)."""
     e = 2.0/q
     v = np.linspace(-np.pi/2+eps_pole, np.pi/2-eps_pole, rings)
@@ -83,6 +89,7 @@ def box(sx=1, sy=1, sz=1):
     return dict(P=np.array(P),N=np.array(N),UV=np.array(UV),F=np.array(F))
 
 def torus(R=1.0, r=0.2, seg=16, sides=8):
+    seg = _q(seg, 6); sides = _q(sides, 3)
     """ring around Y axis (axis of hole = Y)."""
     u = np.linspace(0, 2*np.pi, seg+1); v = np.linspace(0, 2*np.pi, sides+1)
     U, V = np.meshgrid(u, v)
@@ -103,6 +110,7 @@ def catmull(pts, per=8):
     return np.array(out)
 
 def tube(pts, radius, sides=8, pitch=0.0, amp=0.0, per=8, end_taper=False):
+    sides = _q(sides, 4); per = _q(per, 2)
     C = catmull(pts, per)
     n = len(C)
     T = np.zeros_like(C)
@@ -128,3 +136,39 @@ def tube(pts, radius, sides=8, pitch=0.0, amp=0.0, per=8, end_taper=False):
         UV[i,:,0] = th/(2*np.pi); UV[i,:,1] = s[i]
         aux[i,:] = i/(n-1)
     return dict(P=P.reshape(-1,3), N=N.reshape(-1,3), UV=UV.reshape(-1,2), F=grid_faces(sides+1, n), aux=aux.reshape(-1))
+
+def cloth(profile, seg=26, step=0.014, layers=((0.075, 0.008, 1.0), (0.045, 0.004, 1.6)), joints=(), seed=0, taper=0.05):
+    seg = _q(seg, 8); step = step/max(QUAL, 0.2)
+    """Lathe with real fabric folds: the profile is resampled finely and every ring is pushed in/out by
+    wandering compression wrinkles (sharp valleys, pillowy ridges). `joints` = (y, sigma, gain) where the
+    cloth bunches (elbow, knee, boot top, belt). Normals are rebuilt from the folded surface."""
+    rng = np.random.default_rng(seed)
+    pts = np.array([(p[0], p[1]) for p in profile], float)
+    segl = np.linalg.norm(np.diff(pts, axis=0), axis=1); s = np.concatenate([[0], np.cumsum(segl)])
+    n = max(int(s[-1]/step), 4)
+    ss = np.linspace(0, s[-1], n)
+    R = np.interp(ss, s, pts[:, 0]); Y = np.interp(ss, s, pts[:, 1])
+    th = np.linspace(0, 2*np.pi, seg+1)
+    TH, YY = np.meshgrid(th, Y); RR = np.repeat(R[:, None], seg+1, 1)
+    d = np.zeros_like(TH)
+    for lam, amp, tilt in layers:
+        a = rng.uniform(0, 6.28, 6)
+        ph = 2*np.pi*YY/lam + tilt*(1.7*np.sin(TH+a[0]) + 0.45*np.sin(2*TH+a[1]))     # long creases that spiral round the limb
+        w = np.abs(np.sin(ph/2))**0.55 - 0.68
+        fade = 0.78 + 0.22*np.sin(TH + YY*3.0 + a[3])
+        d += amp*w*fade
+    gain = np.ones_like(YY)
+    for (y0, sig, g) in joints:
+        gain += g*np.exp(-((YY-y0)/sig)**2)
+    d *= gain*np.clip(RR/taper, 0, 1)
+    RR = RR + d
+    P = np.stack([RR*np.cos(TH), YY, RR*np.sin(TH)], -1)
+    du = np.roll(P[:, :-1], -1, 1) - np.roll(P[:, :-1], 1, 1); du = np.concatenate([du, du[:, :1]], 1)
+    dv = np.gradient(P, axis=0)
+    N = np.cross(du, dv); N = _norm(N)
+    rad = np.stack([np.cos(TH), np.zeros_like(TH), np.sin(TH)], -1)
+    if (N*rad).sum() < 0: N = -N
+    # caps: where the radius collapses, fall back to the axial normal
+    cap = (RR < 0.012)[..., None]; N = np.where(cap, np.stack([np.zeros_like(TH), np.sign(np.gradient(Y))[:, None]*np.ones_like(TH)*-1*np.sign(np.gradient(R)+1e-9)[:, None], np.zeros_like(TH)], -1), N)
+    UV = np.stack([TH/(2*np.pi), (YY-Y.min())/max(Y.max()-Y.min(), 1e-6)], -1)
+    return dict(P=P.reshape(-1, 3), N=N.reshape(-1, 3), UV=UV.reshape(-1, 2), F=grid_faces(seg+1, n))
