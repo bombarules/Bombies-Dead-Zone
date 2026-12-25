@@ -9,6 +9,8 @@ signal deployed
 var continue_run := false     # read by DeadZone when deployed fires
 var _menu: VBoxContainer
 var _diff_btn: Button
+var _look_btn: Button
+var _assist_btn: Button
 var _best: Label
 
 const INTRO := "res://assets/ui/intro.ogv"
@@ -109,6 +111,11 @@ func _build_title() -> void:
 	_menu.add_child(_button("NEW GAME", fs, _on_new))
 	_diff_btn = _button("", fs, _on_diff)
 	_menu.add_child(_diff_btn)
+	_look_btn = _button("", fs, _on_look)
+	_menu.add_child(_look_btn)
+	if touch:
+		_assist_btn = _button("", fs, _on_assist)
+		_menu.add_child(_assist_btn)
 	_best = _label("", 18, Color(0.85, 0.85, 0.8))
 	box.add_child(_best)
 	var help := _label("" if touch else "WASD move · mouse aim · LMB fire · RMB aim · R reload · X switch weapon · C cover · E use · G grenade · 1/2 traps · TAB swap · V view · F light", 15, Color(0.75, 0.78, 0.72))
@@ -150,6 +157,9 @@ func _button(text: String, size: int, cb: Callable) -> Button:
 
 func _refresh_menu() -> void:
 	_diff_btn.text = "DIFFICULTY:  %s" % Settings.difficulty.to_upper()
+	_look_btn.text = "LOOK SPEED:  %.2gx" % Settings.look_speed
+	if _assist_btn != null:
+		_assist_btn.text = "AIM ASSIST:  %s" % ("ON" if Settings.aim_assist else "OFF")
 	var best := Settings.best_time()
 	var far := Settings.furthest()
 	_best.text = "BEST RUN (%s):  %s      FURTHEST:  %s" % [Settings.difficulty, Settings.fmt_time(best),
@@ -157,6 +167,14 @@ func _refresh_menu() -> void:
 
 func _on_diff() -> void:
 	Settings.cycle_difficulty()
+	_refresh_menu()
+
+func _on_look() -> void:
+	Settings.cycle_look_speed()
+	_refresh_menu()
+
+func _on_assist() -> void:
+	Settings.toggle_aim_assist()
 	_refresh_menu()
 
 func _on_new() -> void:

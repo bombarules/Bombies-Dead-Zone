@@ -49,7 +49,10 @@ static func explode(tree: SceneTree, parent: Node, p: Vector3, radius: float, da
 	# camera shake on the player
 	var pl := tree.get_first_node_in_group("player")
 	if pl != null and pl.has_method("shake"):
-		pl.shake(clampf(1.0 - (pl as Node3D).global_position.distance_to(p) / 22.0, 0.0, 1.0) * 0.6)
+		var near := clampf(1.0 - (pl as Node3D).global_position.distance_to(p) / 22.0, 0.0, 1.0)
+		pl.shake(near * 0.6)
+		if near > 0.2:
+			Fx.buzz(int(140 * near))
 
 
 static func snd(tree: SceneTree, name: String, db: float = 0.0) -> void:

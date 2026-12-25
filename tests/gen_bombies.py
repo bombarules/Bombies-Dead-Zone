@@ -22,6 +22,10 @@ GH.PARENT["gun"] = "head"
 GH.REST["gun"] = (0, 1.6, -.04)
 GH.PARENT["gun2"] = "chest"
 GH.REST["gun2"] = (0, 1.36, .1)
+for _s, _x in (("l", -.225), ("r", .225)):
+    GH.REST["up_" + _s] = (_x, 1.44, 0)
+    GH.REST["fore_" + _s] = (_x, 1.13, 0)
+    GH.REST["hand_" + _s] = (_x, .8, 0)
 GH.EMISSIVE_FACTOR = [1.0, 1.0, 1.0]
 GH.LITE = BOMBIE_LITE
 GH.SUFFIX = "_lite" if BOMBIE_LITE else ""
@@ -61,6 +65,36 @@ def emit_hide(a):
     out[..., 0] = mm*255; out[..., 1] = mm*70; out[..., 2] = mm*20
     return out
 
+def tex_pale(T):
+    """Grey-white drowned skin (sewer board): blotchy, blue-grey veins, bruising, grime in the creases."""
+    low = TX.fnoise(T, 2.0, 461); hi = TX.fnoise(T, 0.6, 462)
+    img = np.ones((T, T, 3))*np.array([78, 74, 66], float)*(0.7 + 0.45*low)[..., None]
+    img *= (0.92 + 0.16*hi)[..., None]
+    img = TX.mix(img, (110, 118, 120), TX.smooth(0.55, 0.75, TX.fnoise(T, 2.2, 463))*0.6)    # blue-grey mottling
+    img = TX.mix(img, (96, 60, 58), TX.smooth(0.64, 0.76, TX.fnoise(T, 1.9, 464))*0.55)      # bruises
+    img = TX.mix(img, (46, 44, 34), TX.smooth(0.5, 0.72, TX.fnoise(T, 1.6, 465))*0.75)       # sewer grime
+    img = TX.mix(img, (60, 66, 44), TX.smooth(0.6, 0.8, TX.fnoise(T, 2.4, 471))*0.45)        # algae stain
+    img = TX.mix(img, (120, 34, 28), TX.smooth(0.7, 0.75, TX.fnoise(T, 1.5, 466))*0.8)       # wounds
+    wr = np.abs(TX.fnoise(T, 1.4, 467, aniso=(1, 3)) - 0.5)
+    img *= (1 - 0.3*TX.smooth(0.03, 0.0, wr))[..., None]
+    v = np.abs(TX.fnoise(T, 1.7, 468) - 0.5); v2 = np.abs(TX.fnoise(T, 1.35, 469) - 0.5)
+    veins = np.clip(TX.smooth(0.01, 0.0, v) + 0.7*TX.smooth(0.008, 0.0, v2), 0, 1)
+    _vein_mask["pale"] = veins
+    img = TX.mix(img, (70, 78, 96), veins*0.6)
+    TX.HEIGHT["pad"] = np.clip(TX.smooth(0.0, 0.05, wr)*0.6 + veins*0.35, 0, 1)
+    return TX.finish(TX.specks(img, int(T*0.3), 470, (60, 50, 40), 1.2, 0.3))
+
+def emit_pale(a):
+    m = _vein_mask.get("pale")
+    if m is None:
+        return a*0
+    h, w = a.shape[:2]
+    out = np.zeros_like(a)
+    g = (h - m.shape[0])//2
+    mm = np.pad(m, ((g, g), (g, g)), mode="wrap")[:h, :w]
+    out[..., 0] = mm*255; out[..., 1] = mm*70; out[..., 2] = mm*20
+    return out
+
 def tex_rag(T):
     img = TX._worn(T, (46, 42, 36), 421, (88, 80, 66), (16, 14, 12), 0.4, 0.2, "boot", (1, 3))
     return TX.finish(TX.mix(img, (70, 30, 24), TX.smooth(0.64, 0.76, TX.fnoise(T, 2.0, 422))*0.6))   # old blood
@@ -88,14 +122,17 @@ L["glove"].update(fn=tex_flesh, rough=.35)
 L["metal"].update(fn=tex_bone, rough=.6, metal=0.0)
 L["rubber"].update(fn=tex_mouth, rough=.3)
 TX.EMIT_HOOKS["suit"] = emit_hide
+L["pad"].update(fn=tex_pale, rough=.62, metal=0.0, meters=.55, bump=1.3)
+TX.EMIT_HOOKS["pad"] = emit_pale
 TX.VISOR_EMIT = lambda a: a*0.0
 
 S = W_single
 HIDE = "suit"; RAG = "boot"; FLESH = "glove"; BONE = "metal"; MOUTH = "rubber"; TEETH = "silver"
 
 # ---------------------------------------------------------------- body parts
-def limb(mb, prof, x, bones, ys, seed, scale=(1, 1, 1), region=HIDE, folds=.006, color=None):
+def limb(mb, prof, x, bones, ys, seed, scale=(1, 1, 1), region=None, folds=.006, color=None):
     kw = dict(color=color) if color else {}
+    region = region or HIDE
     mb.add(cloth(prof, 14, .016, ((.07, folds, 1.4), (.04, folds*.5, 2.0)), seed=seed),
            xf((x, 0, 0), (0, 0, 0), scale), region, W_joints(bones, ys, .05), mode="cyl", uvscale=(.4, .6), uvoff=(seed*.13, seed*.07), **kw)
 
@@ -124,13 +161,23 @@ def head(mb, P, skin=None):
         bx(mb, (.009, .02, .008), (x, 1.592, -.11*hz + abs(k-2.5)*.006), TEETH, J, q=4, color=(.75, .7, .55))
 
 def claws(mb, X, sx, ha, long=1.0, skin=None):
+    """Big hand, long bony fingers hooked forward, black claws (key art)."""
     kw = dict(color=skin) if skin else {}
-    ell(mb, (.045, .055, .035), (X, .835, 0), HIDE, S(ha), seg=10, rings=6, q=2.6, **kw)
+    H = S(ha)
+    ell(mb, (.05, .06, .036), (X, .76, 0), HIDE, H, seg=10, rings=6, q=2.6, **kw)          # palm
     for fi in range(4):
-        x = X + (fi-1.5)*.02
-        ell(mb, (.01, .045*long, .011), (x, .77 - .02*long, -.01), HIDE, S(ha), seg=6, rings=4, **kw)
-        cyl(mb, .0, .007, .03*long, (x, .715 - .045*(long-1), -.012), BONE, S(ha), seg=5, color=(.6, .55, .45))   # claw tip
-    ell(mb, (.012, .035, .013), (X - sx*.035, .81, -.025), HIDE, S(ha), seg=6, rings=4, rot=(0, 0, sx*-30), **kw)
+        f = fi - 1.5
+        x = X + f*.021
+        L1 = .06*long*(1 - abs(f)*.08); L2 = .05*long*(1 - abs(f)*.1)
+        y0 = .7
+        # fingers fan out and curl forward at the knuckles, each a little different
+        spread = f*.022*long
+        tip = (x + spread*1.4, y0 - L1 - L2*.75, -.055 - .01*(fi % 2))
+        tub(mb, [(x, y0 + .01, -.005), (x + spread*.7, y0 - L1, -.022), tip], .013, HIDE, H, sides=6, per=3, **kw)
+        ell(mb, (.016, .014, .016), (x + spread*.7, y0 - L1, -.022), HIDE, H, seg=6, rings=4, **kw)       # knuckle
+        # hooked claw: a tapering curve out of the fingertip
+        tub(mb, [tip, (x, tip[1] - .02*long, tip[2] - .02), (x, tip[1] - .03*long, tip[2] - .045*long)], .007, BONE, H, sides=5, per=3, color=(.22, .19, .16))
+    tub(mb, [(X - sx*.04, .76, -.02), (X - sx*.06, .71, -.04), (X - sx*.06, .66, -.06)], .011, HIDE, H, sides=6, per=3, **kw)   # thumb
 
 def spikes(mb, n=5, big=1.0):
     SP = S("gun2")
@@ -139,7 +186,28 @@ def spikes(mb, n=5, big=1.0):
         y = 1.42 - i*.075
         cyl(mb, .0, .03*big, .2*big - i*.015, (x, y + .06, .13 + i*.012), BONE, SP, rot=(-58, 0, (i % 2)*30 - 15), seg=6)
 
+def shreds(mb, P, w):
+    """Torn cloth strips hanging off the shoulders, back and waist: the ragged silhouette of the key art."""
+    rng = np.random.default_rng(P["seed"] + 77)
+    n = P.get("shreds", 14)
+    for k in range(n):
+        a = rng.uniform(-1.9, 1.9) + (np.pi if k % 3 == 0 else 0)
+        high = k % 2 == 0
+        top = rng.uniform(1.32, 1.45) if high else rng.uniform(.98, 1.04)
+        ln = rng.uniform(.16, .36)
+        r = (.205 if high else .2)*w
+        x0 = np.sin(a)*r*1.27; z0 = -np.cos(a)*r*.97
+        wd = rng.uniform(.04, .09)
+        bone = S("chest") if high else S("hips")
+        # two flat panels: the upper one follows the body, the lower one hangs and flares
+        yaw = -np.degrees(a)
+        bx(mb, (wd, ln*.55, .006), (x0, top - ln*.27, z0), RAG, bone, rot=(rng.uniform(-8, 8), yaw, rng.uniform(-10, 10)), q=4)
+        bx(mb, (wd*rng.uniform(.5, .9), ln*.5, .005), (x0*1.06, top - ln*.78, z0*1.08), RAG, bone,
+           rot=(rng.uniform(-15, 5), yaw + rng.uniform(-12, 12), rng.uniform(-18, 18)), q=4)
+
 def body(mb, P):
+    global HIDE
+    HIDE = "pad" if P.get("pale") else "suit"
     sk = P.get("skin")
     kw = dict(color=sk) if sk else {}
     w = P.get("girth", 1.0); belly = P.get("belly", 1.0)
@@ -160,22 +228,37 @@ def body(mb, P):
         for k in range(6):                                                                        # tattered hem strips
             a = k/6*2*np.pi + .3
             bx(mb, (.05, .1, .01), (np.sin(a)*.2*w*belly, .95, -np.cos(a)*.16*w*belly), RAG, S("hips"), rot=(0, -np.degrees(a), (k % 3 - 1)*12), q=4)
+    # the hunch: trapezius hump behind the neck, the neck thrust forward
+    hump = P.get("hump", 1.0)
+    ell(mb, (.15*w*hump, .1*hump, .11*hump), (0, 1.47, .06), HIDE, W_blend_y("head", "chest", 1.52, 1.44), seg=14, rings=8, **kw)
+    for sx in (-1, 1):
+        ell(mb, (.1*w, .07, .09), (sx*.13*w, 1.46, .02), HIDE, S("chest"), seg=10, rings=6, **kw)     # traps into shoulders
+    if P.get("pale"):
+        for k in range(6):                                                                       # spine knobs down the back
+            ell(mb, (.02, .018, .02), (0, 1.42 - k*.075, .17*w - k*.004), HIDE, S("chest") if k < 4 else S("hips"), seg=6, rings=4, **kw)
+        for k in range(5):                                                                       # ribs pressing through
+            for sx in (-1, 1):
+                tub(mb, [(sx*.03, 1.32 - k*.045, -.17*w), (sx*.12*w, 1.31 - k*.045, -.14*w), (sx*.19*w, 1.29 - k*.045, -.05)],
+                    .007, HIDE, S("chest"), sides=5, per=4, **kw)
+    if P.get("rags", True):
+        shreds(mb, P, w)
     head(mb, P, sk)
     # arms
     al = P.get("arm", 1.0); thick = P.get("arm_thick", 1.0)
     for sx, s in ((-1, "l"), (1, "r")):
         up, fo, ha = "up_"+s, "fore_"+s, "hand_"+s
-        X = sx*.215
-        ell(mb, (.085*thick, .08*thick, .085*thick), (X, 1.44, 0), HIDE, W_blend_y(up, "chest", 1.37, 1.48), seg=10, rings=7, **kw)
-        arm = [(.0, 1.46, 0, 1), (.07, 1.45, .6, .6), (.075, 1.38, 1, .05), (.068, 1.26, 1, 0), (.06, 1.18, 1, -.05),
-               (.058, 1.1, 1, .05), (.048, .96, 1, -.1), (.04, .9, .5, -.8)]
-        limb(mb, arm, X, [up, fo], [1.18], P["seed"]+3+sx, scale=(thick, 1, thick), color=sk)
+        X = sx*.225
+        sh = .8 if P.get("pale") else 1.0
+        ell(mb, (.095*thick*sh, .085*thick*sh, .09*thick*sh), (X*(.96 if P.get("pale") else 1), 1.43, 0), HIDE, W_blend_y(up, "chest", 1.36, 1.48), seg=12, rings=7, **kw)
+        arm = [(.0, 1.45, 0, 1), (.072, 1.44, .6, .6), (.078, 1.36, 1, .05), (.066, 1.22, 1, 0), (.056, 1.13, 1, -.05),
+               (.058, 1.05, 1, .05), (.046, .9, 1, -.1), (.036, .82, 1, -.3), (.03, .78, .5, -.8)]
+        limb(mb, arm, X, [up, fo, ha], [1.13, .81], P["seed"]+3+sx, scale=(thick, 1, thick), color=sk)
         if s == "r" and P.get("club"):
             # the Brute's right fist: fused bone club
-            ell(mb, (.1, .13, .1), (X, .8, -.01), BONE, S(ha), seg=12, rings=8, q=2.4)
-            for k in range(5):
-                a = k/5*2*np.pi
-                cyl(mb, .0, .025, .08, (X + np.sin(a)*.09, .76, np.cos(a)*.09), BONE, S(ha), rot=(np.cos(a)*70, 0, -np.sin(a)*70), seg=5)
+            ell(mb, (.11, .14, .11), (X, .7, -.01), BONE, S(ha), seg=12, rings=8, q=2.4)
+            for k in range(6):
+                a = k/6*2*np.pi
+                cyl(mb, .0, .028, .1, (X + np.sin(a)*.1, .66, np.cos(a)*.1), BONE, S(ha), rot=(np.cos(a)*70, 0, -np.sin(a)*70), seg=5)
         else:
             claws(mb, X, sx, ha, P.get("claw", 1.0), sk)
         if P.get("flayed_arm") and s == "l":
@@ -211,16 +294,18 @@ def body(mb, P):
     spikes(mb, 5, P.get("spike", 1.0))
 
 TYPES = {
-    "shambler": dict(seed=500, ribs=True),
-    "runner":   dict(seed=520, girth=.78, arm=1.1, arm_thick=.78, leg_thick=.8, claw=1.5, rags=True, flayed_arm=True,
-                     head_scale=(.94, 1.0, 1.06)),
-    "tank":     dict(seed=540, girth=1.45, belly=1.35, arm_thick=1.6, leg_thick=1.45, hunch_mass=True, head_scale=(1.05, .95, 1.0),
-                     skin=(.95, .85, .8), spike=1.3),
-    "spitter":  dict(seed=560, girth=.85, arm_thick=.85, leg_thick=.85, sacs=True, rags=True, skin=(.78, .95, .62)),
-    "screamer": dict(seed=580, girth=.8, arm_thick=.8, leg_thick=.82, long_skull=True, ribs=True, rags=False,
-                     head_scale=(.9, 1.12, 1.0), skin=(1.9, 1.8, 1.65), claw=1.2),
+    # dark hulks (key art): broad, humped, long arms, rags
+    "shambler": dict(seed=500, girth=1.12, hump=1.25, arm_thick=1.12, claw=1.3, ribs=True, shreds=16),
+    "tank":     dict(seed=540, girth=1.45, belly=1.3, arm_thick=1.6, leg_thick=1.45, hunch_mass=True, hump=1.5,
+                     head_scale=(1.05, .95, 1.0), skin=(.95, .85, .8), spike=1.3, claw=1.2, shreds=18),
     "boss":     dict(seed=600, girth=1.3, belly=1.1, arm_thick=1.5, leg_thick=1.35, club=True, plates=True, bone_brow=True,
-                     skin=(.8, .55, .5), spike=1.6),
+                     hump=1.6, skin=(.8, .55, .5), spike=1.6, shreds=20),
+    # pale drowned (sewer board): gaunt, ribs and spine showing, bald
+    "runner":   dict(seed=520, pale=True, girth=.8, hump=.8, arm=1.1, arm_thick=.76, leg_thick=.8, claw=1.6, flayed_arm=True,
+                     head_scale=(.94, 1.0, 1.06), shreds=6),
+    "spitter":  dict(seed=560, pale=True, girth=.86, hump=.9, arm_thick=.84, leg_thick=.85, sacs=True, skin=(.88, .95, .82), shreds=8),
+    "screamer": dict(seed=580, pale=True, girth=.8, hump=.7, arm_thick=.8, leg_thick=.82, long_skull=True, rags=False,
+                     head_scale=(.9, 1.12, 1.0), claw=1.4),
 }
 
 if __name__ == "__main__":

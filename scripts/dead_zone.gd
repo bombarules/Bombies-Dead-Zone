@@ -111,6 +111,7 @@ func _ready() -> void:
 	intermission_timer = 3.0
 	# Intro cinematic + title over the key art; the world waits until deploy.
 	_apply_env.call_deferred()
+	(func() -> void: Nav.bake(level)).call_deferred()
 	if auto_continue:
 		auto_continue = false
 		if Settings.has_checkpoint():
@@ -186,6 +187,7 @@ func _process(delta: float) -> void:
 		if _selftest:
 			_capture("dz-shot-win.png" if state == "won" else "dz-shot-lose.png")
 			print("[SELFTEST] %s at t=%.1f location=%s round=%d" % [state.to_upper(), _elapsed, location, round_num])
+			print("[SELFTEST] wedged-bombie relocations: %d" % Bombie.relocations)
 			get_tree().quit()
 		return
 	_ambience(delta)
@@ -472,6 +474,14 @@ func _restock(n: int) -> void:
 	if player.member == "engineer":
 		player.mines = mini(player.mines + n, 6)
 		player.toxic_traps = mini(player.toxic_traps + n, 5)
+	# checkpoint: patch everyone up a little
+	if player.alive:
+		player.hp = minf(player.max_hp, player.hp + player.max_hp * 0.2)
+		hud.set_hp(player.hp, player.max_hp)
+	for m in mates:
+		if m.alive:
+			var mx: float = DeadZonePlayer.MEMBERS[m.member]["max_hp"]
+			m.state["hp"] = minf(mx, float(m.state["hp"]) + mx * 0.2)
 	player._hud_ammo()
 
 func _spawn_boss() -> void:
@@ -536,6 +546,8 @@ func _load_location(idx: int, recover: bool) -> void:
 	if f.mode() == "rooms":
 		f.current_room = 1
 	_apply_env()
+	await get_tree().physics_frame        # level collision registered before the nav bake
+	Nav.bake(f)
 	# Downed squad members recover between locations.
 	if recover:
 		_recover_between_locations()
@@ -622,12 +634,12 @@ func _interact_tick(delta: float) -> void:
 func _recover_between_locations() -> void:
 	if not player.alive:
 		player.alive = true
-	player.hp = maxf(player.hp, player.max_hp * 0.6)
+	player.hp = player.max_hp
 	for m in mates:
 		if not m.alive:
 			m.revive(DeadZonePlayer.MEMBERS[m.member]["max_hp"] * 0.5)
 			hud.show_message("%s is back on their feet" % m.display_name(), 3.0)
-		m.state["hp"] = maxf(float(m.state["hp"]), DeadZonePlayer.MEMBERS[m.member]["max_hp"] * 0.6)
+		m.state["hp"] = DeadZonePlayer.MEMBERS[m.member]["max_hp"]     # fully patched up between locations
 		m.refill()
 	player.refill_all()
 	hud.set_hp(player.hp, player.max_hp)

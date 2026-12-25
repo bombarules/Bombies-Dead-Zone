@@ -275,30 +275,8 @@ func _build_cars(rust: Material) -> void:
 		var pos: Vector3 = spot[0]
 		var rot_y: float = spot[1]
 		# three of the cars still have a live alarm
-		var car: StaticBody3D = Destructibles.AlarmCar.new() if i in [1, 5, 7] else StaticBody3D.new()
-		car.position = pos
-		car.rotation.y = rot_y
-		var body_mi := MeshInstance3D.new()
-		var body_box := BoxMesh.new()
-		body_box.size = Vector3(1.9, 0.62, 4.4)
-		body_mi.mesh = body_box
-		body_mi.material_override = rust
-		body_mi.position = Vector3(0, 0.55, 0)
-		car.add_child(body_mi)
-		var cabin_mi := MeshInstance3D.new()
-		var cabin_box := BoxMesh.new()
-		cabin_box.size = Vector3(1.7, 0.55, 2.2)
-		cabin_mi.mesh = cabin_box
-		cabin_mi.material_override = rust
-		cabin_mi.position = Vector3(0, 1.1, -0.2)
-		car.add_child(cabin_mi)
-		var col := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(2.0, 1.5, 4.5)
-		col.shape = shape
-		col.position = Vector3(0, 0.75, 0)
-		car.add_child(col)
-		add_child(car)
+		var kinds := ["grey", "red", "white", "blue", "burnt", "grey", "red", "white", "blue", "grey"]
+		Props.car(self, Vector3(pos.x, 0.0, pos.z), rot_y, kinds[i], 100 + i, i in [1, 5, 7])
 
 func _build_ramp(mat: Material) -> void:
 	# Sloped ramp up the north wall to a mezzanine platform.

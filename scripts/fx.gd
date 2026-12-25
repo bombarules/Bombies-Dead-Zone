@@ -175,6 +175,11 @@ static func hurt_squad(tree: SceneTree, pos: Vector3, radius: float, dmg: float)
 # Spitter projectile: an acid glob lobbed in an arc, leaves an acid puddle.
 # Acid sprayer droplet: a short glowing arc that splashes where it lands (pure visual; damage
 # is dealt by the sprayer's cone test).
+# A short vibration on phones (hits, blasts, shotgun kick).
+static func buzz(ms: int) -> void:
+	if Perf.low and (OS.get_name() == "Android" or OS.get_name() == "iOS"):
+		Input.vibrate_handheld(ms)
+
 class AcidDrop extends MeshInstance3D:
 	var velocity := Vector3.ZERO
 	var _age := 0.0

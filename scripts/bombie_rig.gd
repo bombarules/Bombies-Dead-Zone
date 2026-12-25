@@ -167,9 +167,10 @@ func pose(speed01: float, delta: float) -> void:
 	if convulse > 0.0:
 		jit = Vector3(sin(_t * 61.0), sin(_t * 47.0 + 1.0), sin(_t * 53.0 + 2.0)) * 0.25 * clampf(convulse, 0.0, 1.0)
 	var lean := hunch + windup * 0.35 + 0.2 * attack
-	_rot("chest", Quaternion(Vector3.RIGHT, lean + jit.x) * Quaternion(Vector3.FORWARD, -sway + jit.z) * Quaternion(Vector3.UP, jit.y))
+	# (+X rotation tips a bone's top backwards on these -Z-facing models, so the hunch is negative)
+	_rot("chest", Quaternion(Vector3.RIGHT, -lean + jit.x) * Quaternion(Vector3.FORWARD, -sway + jit.z) * Quaternion(Vector3.UP, jit.y))
 	# head tips back up to look forward over the hunch; screams throw it back further
-	_rot("head", Quaternion(Vector3.RIGHT, -lean * 0.8 - 0.35 * jaw + jit.y * 0.5) * Quaternion(Vector3.FORWARD, sin(_t * 1.7) * 0.12))
+	_rot("head", Quaternion(Vector3.RIGHT, lean * 0.75 + 0.35 * jaw + jit.y * 0.5) * Quaternion(Vector3.FORWARD, sin(_t * 1.7) * 0.12))
 	# ---- jaw
 	var jopen := maxf(jaw, 0.35 * mutation) + (0.15 + 0.1 * sin(_t * 9.0)) * clampf(convulse, 0.0, 1.0)
 	_rot("gun", Quaternion(Vector3.RIGHT, 0.75 * clampf(jopen, 0.0, 1.0)))
@@ -187,8 +188,12 @@ func pose(speed01: float, delta: float) -> void:
 				up_pitch = 0.35 + sin(p3) * 0.25 * a
 				fore_bend = 0.5
 			_:
-				up_pitch = 1.15 + sin(p3 + _t) * 0.12 + (0.25 if s == "r" else 0.0)
-				fore_bend = 0.35 + 0.15 * sin(_t * 2.3 + sd2)
+				# long arms hang and swing, claws curled (key art); stalkers reach out
+				if g == "stalk":
+					up_pitch = 0.9 + sin(p3 + _t) * 0.12
+				else:
+					up_pitch = 0.25 + sin(p3) * 0.35 * a + sin(_t * 1.3 + sd2) * 0.06
+				fore_bend = 0.4 + 0.15 * sin(_t * 2.3 + sd2)
 		# swipe: arms go up, then rake down across
 		if attack > 0.0:
 			var k := 1.0 - attack
@@ -196,7 +201,7 @@ func pose(speed01: float, delta: float) -> void:
 			fore_bend = 0.4
 		if windup > 0.0:
 			up_pitch = lerpf(up_pitch, 2.6, windup)
-		up_pitch -= lean * 0.6      # arms are on the hunched chest
+		up_pitch += lean * 0.85     # cancel the chest's forward tip so the arms still hang
 		_rot("up_" + s, Quaternion(Vector3.BACK, sd2 * (0.18 + 0.1 * mutation)) * Quaternion(Vector3.RIGHT, up_pitch + jit.x))
 		_rot("fore_" + s, Quaternion(Vector3.RIGHT, fore_bend))
 		_rot("hand_" + s, Quaternion(Vector3.RIGHT, 0.3) * Quaternion(Vector3.FORWARD, sd2 * 0.2))

@@ -41,7 +41,7 @@ func _ready() -> void:
 	_grate.metallic = 0.8
 	_grate.roughness = 0.35
 	_paint = StandardMaterial3D.new()
-	_paint.albedo_color = Color(0.34, 0.36, 0.31)    # worn grey-green turbine casing
+	_paint.albedo_color = Color(0.46, 0.48, 0.42)    # worn grey-green turbine casing
 	_paint.roughness = 0.65
 	_paint.metallic = 0.25
 	# shell
@@ -68,13 +68,13 @@ func _ready() -> void:
 		_add_mesh(win, Vector3(x, H - 1.6, -HZ + 0.02), Fx.glow_mat(Color(0.45, 0.55, 0.7), 0.9))
 		var ml := OmniLight3D.new()
 		ml.light_color = Color(0.55, 0.65, 0.85)
-		ml.light_energy = 0.9
+		ml.light_energy = 1.6
 		ml.omni_range = 14.0
 		ml.position = Vector3(x, H - 2.5, -HZ + 3.0)
 		add_child(ml)
 		Atmos.shaft(self, Vector3(x, H - 1.6, -HZ + 0.6), Color(0.5, 0.6, 0.8), 8.0, 3.0, 0.07)
 	_build_pipes(rust)
-	_flicker_base = 1.8
+	_flicker_base = 1.0
 	_flicker_light = _tube_light(Vector3(0, H - 1.6, 9.0), Color(1.0, 0.18, 0.1), _flicker_base)
 	for p: Vector3 in [Vector3(-7, H - 1.2, 0), Vector3(7, H - 1.2, 0), Vector3(0, H - 1.2, -8), Vector3(0, H - 1.2, 8)]:
 		var l := OmniLight3D.new()
@@ -126,7 +126,7 @@ func in_water(_p: Vector3) -> bool:
 
 func env_settings() -> Dictionary:
 	var lit := float(gens_done()) / 3.0
-	return {"bg": Color(0.01, 0.012, 0.015), "ambient": Color(0.42, 0.42, 0.45), "ambient_energy": 0.36 + 0.6 * lit,
+	return {"bg": Color(0.01, 0.012, 0.015), "ambient": Color(0.46, 0.5, 0.5), "ambient_energy": 0.55 + 0.5 * lit,
 		"fog": Color(0.08, 0.08, 0.085), "fog_density": 0.02, "sun": Color(0.6, 0.65, 0.7), "sun_energy": 0.1}
 
 func exit_point() -> Vector3:

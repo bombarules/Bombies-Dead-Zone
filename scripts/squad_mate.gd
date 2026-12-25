@@ -88,7 +88,7 @@ func display_name() -> String:
 func take_damage(amount: float) -> void:
 	if not alive:
 		return
-	state["hp"] = maxf(0.0, float(state["hp"]) - amount)
+	state["hp"] = maxf(0.0, float(state["hp"]) - amount * 0.75)     # teammates are a little tougher than you
 	if state["hp"] <= 0.0:
 		alive = false
 		state["alive"] = false
