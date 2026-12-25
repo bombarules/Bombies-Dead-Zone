@@ -104,7 +104,7 @@ func _build_deck() -> void:
 	_add_box(Vector3(DECK_HALF * 2.0 + 1.0, 1.2, length), Vector3(0, -0.6, zc), _concrete)
 	var road := BoxMesh.new()
 	road.size = Vector3(DECK_HALF * 2.0 - 0.4, 0.02, length)
-	_add_mesh(road, Vector3(0, 0.01, zc), _asphalt)
+	_add_mesh(road, Vector3(0, 0.01, zc), Props.asphalt_mat())
 	# lane markings
 	var lane_m := StandardMaterial3D.new()
 	lane_m.albedo_color = Color(0.7, 0.66, 0.5)
@@ -158,9 +158,7 @@ func _build_deck() -> void:
 		_add_box(Vector3(1.4, 0.1, 0.25), Vector3(sx2 * (DECK_HALF - 0.9), 5.2, z), _rust, false)
 
 func _build_wrecks() -> void:
-	var burnt := StandardMaterial3D.new()
-	burnt.albedo_color = Color(0.1, 0.09, 0.08)
-	burnt.roughness = 0.9
+	var burnt := Props._car_paint("burnt")
 	# the bus: burnt-out, slewed across two lanes
 	var bus := _add_box(Vector3(2.6, 3.0, 11.0), Vector3(-2.5, 1.5, -15.0), burnt, true, 0.35)
 	var win_m := StandardMaterial3D.new()
@@ -177,86 +175,41 @@ func _build_wrecks() -> void:
 	# cars
 	var spots := [[Vector3(5.5, 0, -4.0), 0.2], [Vector3(-6.0, 0, -28.0), -0.5], [Vector3(3.0, 0, -40.0), 1.3],
 		[Vector3(-4.0, 0, -45.0), 0.1], [Vector3(6.0, 0, -55.0), -0.2], [Vector3(-5.5, 0, -66.0), 0.9]]
+	var kinds := ["red", "burnt", "grey", "blue", "white", "burnt"]
 	for i in spots.size():
 		var sp: Array = spots[i]
-		var car: StaticBody3D = Destructibles.AlarmCar.new() if i in [0, 3] else StaticBody3D.new()
-		car.position = sp[0] + Vector3(0, 0.0, 0)
-		car.rotation.y = sp[1]
-		var bm := BoxMesh.new()
-		bm.size = Vector3(1.9, 0.7, 4.4)
-		var mi := MeshInstance3D.new()
-		mi.mesh = bm
-		mi.material_override = _rust if i % 2 == 0 else burnt
-		mi.position = Vector3(0, 0.55, 0)
-		car.add_child(mi)
-		var bm2 := BoxMesh.new()
-		bm2.size = Vector3(1.7, 0.55, 2.2)
-		var mi2 := MeshInstance3D.new()
-		mi2.mesh = bm2
-		mi2.material_override = _rust if i % 2 == 0 else burnt
-		mi2.position = Vector3(0, 1.15, -0.2)
-		car.add_child(mi2)
-		var col := CollisionShape3D.new()
-		var cs := BoxShape3D.new()
-		cs.size = Vector3(2.0, 1.5, 4.5)
-		col.shape = cs
-		col.position = Vector3(0, 0.75, 0)
-		car.add_child(col)
-		add_child(car)
-		if i == 2 or i == 5:
-			_fire(sp[0] + Vector3(0, 1.4, 0), 1.1)
+		Props.car(self, sp[0], sp[1], kinds[i], 300 + i, i in [0, 3])
+		if i == 1 or i == 5:
+			_fires_add(Props.fire(self, sp[0] + Vector3(0, 0.9, 0), 1.1))
 	# jack-knifed truck
 	_add_box(Vector3(2.5, 2.8, 4.0), Vector3(4.5, 1.4, -22.0), _rust, true, -0.4)
 	_add_box(Vector3(2.5, 3.2, 9.0), Vector3(1.5, 1.6, -27.5), _rust, true, 0.9)
+	# scorch marks and debris on the road
+	var scorch := StandardMaterial3D.new()
+	scorch.albedo_texture = Props.soft_tex()
+	scorch.albedo_color = Color(0.02, 0.02, 0.02, 0.85)
+	scorch.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var drng := RandomNumberGenerator.new()
+	drng.seed = 61
+	for k in 14:
+		var qm := QuadMesh.new()
+		qm.size = Vector2.ONE * drng.randf_range(1.5, 4.0)
+		var mi := _add_mesh(qm, Vector3(drng.randf_range(-7.5, 7.5), 0.03, drng.randf_range(Z_END + 4, Z_START - 4)), scorch)
+		mi.rotation.x = -PI * 0.5
+	for k in 40:
+		_add_box(Vector3(drng.randf_range(0.15, 0.6), drng.randf_range(0.05, 0.25), drng.randf_range(0.15, 0.7)),
+			Vector3(drng.randf_range(-8.0, 8.0), 0.08, drng.randf_range(Z_END + 3, Z_START - 3)), _concrete if k % 3 else _rust, false, drng.randf() * TAU)
 	# concrete barriers down the median
 	for z: float in [-8.0, -10.5, -36.0, -38.5, -52.0, -58.0]:
 		_add_box(Vector3(0.6, 1.0, 2.2), Vector3(0, 0.5, z), _concrete, true, randf_range(-0.2, 0.2))
 
 func _fire(p: Vector3, size: float) -> void:
-	var flame := Fx.glow_mat(Color(1.0, 0.45, 0.1), 5.0, 0.9)
-	for k in 3:
-		var mi := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.0
-		cm.bottom_radius = 0.35 * size
-		cm.height = 1.1 * size
-		mi.mesh = cm
-		mi.material_override = flame
-		mi.position = p + Vector3(randf_range(-0.4, 0.4), 0.4 * size, randf_range(-0.4, 0.4))
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-	if p.y < -5.0 and not Perf.decor_light():
-		return                      # distant street fires: flames only on phones
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.5, 0.18)
-	l.light_energy = 3.0 * size
-	l.omni_range = 7.0 * size
-	l.position = p + Vector3(0, 1.0, 0)
-	add_child(l)
-	_fires.append([l, 3.0 * size, randf() * 10.0])
-	if not Perf.low:
-		var sm := CPUParticles3D.new()
-		sm.amount = 16
-		sm.lifetime = 4.0
-		sm.preprocess = 4.0
-		sm.direction = Vector3(0.3, 1, 0)
-		sm.spread = 12.0
-		sm.initial_velocity_min = 1.0
-		sm.initial_velocity_max = 2.0
-		sm.gravity = Vector3(0.6, 0.4, 0)
-		sm.scale_amount_min = 1.0
-		sm.scale_amount_max = 2.5
-		var qm := QuadMesh.new()
-		qm.size = Vector2(1.2, 1.2) * size
-		var mm := StandardMaterial3D.new()
-		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mm.albedo_color = Color(0.1, 0.1, 0.1, 0.35)
-		qm.material = mm
-		sm.mesh = qm
-		sm.position = p + Vector3(0, 1.2, 0)
-		add_child(sm)
+	var far := p.y < -5.0
+	_fires_add(Props.fire(self, p, size, true, not far or Perf.decor_light()))
+
+func _fires_add(l: OmniLight3D) -> void:
+	if l != null:
+		_fires.append([l, l.light_energy, randf() * 10.0])
 
 func _build_city() -> void:
 	# the burning city below and beyond: streets, blocks, fires, smoke
@@ -266,9 +219,7 @@ func _build_city() -> void:
 	var gp := PlaneMesh.new()
 	gp.size = Vector2(240, 240)
 	_add_mesh(gp, Vector3(0, GROUND_Y, -30), ground)
-	var bld := StandardMaterial3D.new()
-	bld.albedo_color = Color(0.2, 0.2, 0.21)
-	bld.roughness = 0.9
+	var bld := Props.facade_mat(0.1, Color(0.24, 0.23, 0.22))
 	var win := Fx.glow_mat(Color(1.0, 0.55, 0.2), 1.6)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
@@ -281,10 +232,7 @@ func _build_city() -> void:
 		var bm := BoxMesh.new()
 		bm.size = Vector3(w, h, rng.randf_range(8.0, 18.0))
 		_add_mesh(bm, Vector3(x, GROUND_Y + h * 0.5, z), bld)
-		if rng.randf() < 0.35:
-			var wm := BoxMesh.new()
-			wm.size = Vector3(w * 0.6, rng.randf_range(0.6, 2.0), 0.2)
-			_add_mesh(wm, Vector3(x, GROUND_Y + rng.randf_range(2.0, h - 1.0), z + bm.size.z * 0.5 + 0.12), win)
+
 	# chimneys
 	for i in 5:
 		var cm := CylinderMesh.new()

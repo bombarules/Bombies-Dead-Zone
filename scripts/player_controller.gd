@@ -50,8 +50,8 @@ func touch_look(rel: Vector2) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * mouse_sensitivity)
-		head.rotate_x(-event.relative.y * mouse_sensitivity)
+		rotate_y(-event.relative.x * mouse_sensitivity * Settings.look_speed)
+		head.rotate_x(-event.relative.y * mouse_sensitivity * Settings.look_speed)
 		head.rotation.x = clamp(head.rotation.x, pitch_min, pitch_max)
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

@@ -56,20 +56,25 @@ func _layout() -> void:
 	for b in _buttons:
 		prev[b["id"]] = [b["on"], b["touch"]]
 	_buttons.clear()
+	# right thumb: FIRE with the common actions in an arc round it
 	_add("fire", "FIRE", Vector2(w - 125, h - 125), 66, true, false)
-	_add("jump", "JUMP", Vector2(w - 105, h - 262), 38, true, false)
-	_add("reload", "RELOAD", Vector2(w - 255, h - 70), 36, false, false)
-	_add("grenade", "GREN", Vector2(w - 262, h - 165), 36, false, false)
-	_add("ads", "ADS", Vector2(w - 222, h - 270), 38, false, true)
-	_add("mine", "MINE", Vector2(w - 360, h - 100), 34, false, false)
-	_add("acid", "ACID", Vector2(w - 365, h - 195), 34, false, false)
-	_add("sprint", "SPRINT", Vector2(70, h - 360), 38, false, true)
-	_add("view", "VIEW", Vector2(w - 145, 128), 30, false, false)
-	_add("light", "LIGHT", Vector2(w - 70, 128), 30, false, false)
-	_add("swap", "SWAP", Vector2(w - 220, 128), 30, false, false)
-	_add("wpn", "WPN", Vector2(w - 160, h - 345), 34, false, false)
-	_add("cover", "COVER", Vector2(w - 300, h - 345), 34, false, false)
-	_add("use", "USE", Vector2(200, h - 360), 38, true, false)
+	_add("reload", "RELOAD", Vector2(w - 262, h - 62), 36, false, false)
+	_add("grenade", "GREN", Vector2(w - 275, h - 168), 36, false, false)
+	_add("ads", "ADS", Vector2(w - 222, h - 268), 40, false, true)
+	_add("jump", "JUMP", Vector2(w - 98, h - 272), 38, true, false)
+	_add("wpn", "WPN", Vector2(w - 330, h - 300), 36, false, false)
+	_add("cover", "COVER", Vector2(w - 115, h - 390), 36, false, false)
+	# engineer's traps, a little further in
+	_add("mine", "MINE", Vector2(w - 392, h - 92), 33, false, false)
+	_add("acid", "ACID", Vector2(w - 402, h - 190), 33, false, false)
+	# left thumb
+	_add("sprint", "SPRINT", Vector2(72, h - 372), 38, false, true)
+	# top right, below the ammo readout
+	_add("swap", "SWAP", Vector2(w - 222, 168), 32, false, false)
+	_add("view", "VIEW", Vector2(w - 146, 168), 32, false, false)
+	_add("light", "LIGHT", Vector2(w - 70, 168), 32, false, false)
+	# context: only when there's something to use (turbine panel, damaged barricade)
+	_add("use", "HOLD USE", Vector2(w * 0.5, h - 120), 54, true, false)
 	for b in _buttons:
 		if prev.has(b["id"]):
 			b["on"] = prev[b["id"]][0]
@@ -106,12 +111,37 @@ func _input(event: InputEvent) -> void:
 func _end_screen_up() -> bool:
 	return game != null and (game.state == "won" or game.state == "lost")
 
+# Buttons that do nothing right now are hidden (less clutter, fewer mis-taps).
+func _shown(b: Dictionary) -> bool:
+	if not is_instance_valid(player):
+		return true
+	match b["id"]:
+		"mine", "acid":
+			return player.member == "engineer"
+		"swap":
+			return game != null and game.can_swap()
+		"use":
+			return b["touch"] != -1 or _use_available()
+	return true
+
+func _use_available() -> bool:
+	if game == null or game.level == null:
+		return false
+	match game.level.mode():
+		"generators":
+			return game.level.gen_in_reach(player.feet_position()) >= 0
+		"barricade":
+			return game.level.damaged_wall(player.feet_position()) != null
+	return false
+
 func _touch_down(idx: int, pos: Vector2) -> void:
 	if _end_screen_up():
 		if _restart_guard <= 0.0 and game != null:
 			game.restart()
 		return
 	for b in _buttons:
+		if not _shown(b):
+			continue
 		if pos.distance_to(b["pos"]) <= float(b["r"]) + 10.0:
 			_touches[idx] = {"kind": "button", "id": b["id"]}
 			_press(b)
@@ -157,8 +187,8 @@ func _touch_drag(idx: int, pos: Vector2, rel: Vector2) -> void:
 
 func _look(rel: Vector2) -> void:
 	if is_instance_valid(player) and player.alive:
-		var k := 0.6 if player.aiming else 1.0
-		player.touch_look(rel * LOOK_SENS * k)
+		var k := (0.6 if player.aiming else 1.0) * Settings.look_speed
+		player.touch_look(player.assisted_look(rel * LOOK_SENS * k))
 
 func _update_stick(pos: Vector2) -> void:
 	var d := pos - _stick_base
@@ -270,6 +300,8 @@ func _draw_ui() -> void:
 	c.draw_circle(_stick_base + _stick_knob, 46, Color(0.9, 0.75, 0.2, 0.40 if _stick_active else 0.22))
 	c.draw_arc(_stick_base + _stick_knob, 46, 0, TAU, 32, Color(1, 0.85, 0.3, 0.6), 2.0, true)
 	for b in _buttons:
+		if not _shown(b):
+			continue
 		var pressed: bool = b["touch"] != -1 or b["on"]
 		var fill := Color(0.9, 0.7, 0.15, 0.50) if pressed else Color(0.05, 0.05, 0.05, 0.38)
 		var ring := Color(1, 0.85, 0.3, 0.9) if pressed else Color(1, 1, 1, 0.45)
@@ -283,3 +315,10 @@ func _draw_ui() -> void:
 		var tp: Vector2 = b["pos"] + Vector2(-sz.x * 0.5, sz.y * 0.3)
 		c.draw_string(_font, tp + Vector2(1, 1), b["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.8))
 		c.draw_string(_font, tp, b["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.95))
+		if b["id"] == "wpn" and is_instance_valid(player):
+			# the weapon in hand, under its button
+			var wn: String = player.wpn()["name"]
+			var ws := _font.get_string_size(wn, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+			var wp: Vector2 = b["pos"] + Vector2(-ws.x * 0.5, float(b["r"]) + 18.0)
+			c.draw_string(_font, wp + Vector2(1, 1), wn, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0, 0, 0, 0.8))
+			c.draw_string(_font, wp, wn, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.82, 0.35, 0.95))

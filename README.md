@@ -33,7 +33,10 @@ one won't install over the old one, uninstall the old one first.
 
 Your progress is saved after every wave, so you can close the game and pick up
 with **Continue**. Choose Easy, Normal or Hard on the title screen; your best run
-time is kept for each.
+time is kept for each. The title screen also has **Look speed** and, on phones,
+**Aim assist** (aim slows a little over a Bombie and pulls gently while you fire).
+On phones, buttons only show up when they do something: MINE and ACID for the
+engineer, SWAP between waves, HOLD USE at a turbine or a damaged barricade.
 
 ## The squad
 

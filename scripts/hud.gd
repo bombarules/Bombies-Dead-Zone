@@ -263,6 +263,7 @@ func set_squad_list(active_name: String, rows: Array, can_swap: bool) -> void:
 
 func set_weapon(name: String, melee: bool) -> void:
 	_weapon_label.text = name + ("" if touch_mode else "   [X]")
+	_weapon_label.visible = not touch_mode
 	_ammo_label.visible = not melee
 
 func hitmarker(headshot: bool) -> void:

@@ -49,6 +49,11 @@ var _slam_t: float = 5.0
 var _convulse: float = 0.0
 var _base_skin := Color(0.17, 0.14, 0.12)
 var rig: BombieRig
+static var relocations := 0
+var _flank := randf() * TAU          # which side this one tries to come at you from
+var _path := PackedVector3Array()
+var _path_i := 0
+var _path_t := 0.0
 var _prog_t := 8.0
 var _prog_dist := 1e9
 var _climb := -1.0           # >= 0 while hauling itself out of the water / over a railing
@@ -307,6 +312,7 @@ func _physics_process(delta: float) -> void:
 		_prog_t = 8.0
 		var keeps_distance := btype in ["spitter", "screamer"]
 		if dist > attack_range * 1.5 and dist > _prog_dist - 1.5 and not keeps_distance and btype != "boss" and level != null:
+			relocations += 1
 			var p2: Vector3 = level.random_spawn_point(_target_feet(), 8.0)
 			global_position = p2 + Vector3(0, 0.1, 0)
 			velocity = Vector3.ZERO
@@ -317,13 +323,30 @@ func _physics_process(delta: float) -> void:
 			_prog_dist = 1e9
 			return
 		_prog_dist = dist
-	# levels with dead ends (sewer side tunnels) route the walk through a waypoint
-	if level != null and level.has_method("nav_waypoint") and dist > attack_range:
-		var wp: Vector3 = level.nav_waypoint(global_position, _target_feet())
-		var to_w := wp - global_position
-		to_w.y = 0.0
-		if to_w.length() > 0.3:
-			dir = to_w.normalized()
+	# Path round obstacles on the level's nav mesh; straight at you once it's close and clear.
+	if dist > attack_range * 1.4 and dist > 3.0:
+		_path_t -= delta
+		if _path_t <= 0.0 or _path_i >= _path.size():
+			_path_t = randf_range(0.35, 0.6)
+			# inside ~9 m they fan out round the target instead of queueing behind each other
+			var goal := _target_feet()
+			if dist < 9.0 and _target.is_in_group("squad"):
+				goal += Vector3(sin(_flank), 0, cos(_flank)) * clampf(dist * 0.35, 1.0, 2.6)
+			_path = Nav.next_point(get_world_3d(), global_position, goal)
+			_path_i = 1
+		while _path_i < _path.size() and Vector2(_path[_path_i].x - global_position.x, _path[_path_i].z - global_position.z).length() < 0.6:
+			_path_i += 1
+		if _path_i < _path.size():
+			var to_w: Vector3 = _path[_path_i] - global_position
+			to_w.y = 0.0
+			if to_w.length() > 0.05:
+				dir = to_w.normalized()
+		elif level != null and level.has_method("nav_waypoint"):
+			var wp: Vector3 = level.nav_waypoint(global_position, _target_feet())
+			var to_w2 := wp - global_position
+			to_w2.y = 0.0
+			if to_w2.length() > 0.3:
+				dir = to_w2.normalized()
 	if dist > 0.05 and _charge_t <= 0.0:
 		rotation.y = atan2(dir.x, dir.z)
 	var eff_speed := speed

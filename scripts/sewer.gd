@@ -36,6 +36,7 @@ func _ready() -> void:
 	_build_side_tunnels()
 	_build_details(rust)
 	_build_ribs(rust)
+	_build_junction_dressing(rust)
 	_build_sewer_lights()
 	_make_exit(Vector3(4.5, 0, Z_END + 0.4), 0.0)
 	# ladder rungs up beside the exit hatch
@@ -92,8 +93,8 @@ func wade_factor(p: Vector3) -> float:
 	return 0.6 if p.y < BED_Y + 0.25 else 0.8     # waist deep in the middle
 
 func env_settings() -> Dictionary:
-	return {"bg": Color(0.01, 0.015, 0.012), "ambient": Color(0.34, 0.44, 0.34), "ambient_energy": 0.5,
-		"fog": Color(0.06, 0.09, 0.06), "fog_density": 0.034, "sun": Color(0.4, 0.5, 0.4), "sun_energy": 0.05}
+	return {"bg": Color(0.01, 0.015, 0.012), "ambient": Color(0.36, 0.46, 0.38), "ambient_energy": 0.62,
+		"fog": Color(0.06, 0.09, 0.06), "fog_density": 0.034, "sun": Color(0.45, 0.6, 0.48), "sun_energy": 0.22}
 
 func exit_point() -> Vector3:
 	return Vector3(4.5, 0, Z_END + 1.8)
@@ -301,13 +302,118 @@ func _build_ribs(rust: Material) -> void:
 		var mi := _add_mesh(cm, Vector3(0, CEIL - 0.9 - rng.randf() * 0.6, cz), cable)
 		mi.rotation.z = PI * 0.5 + rng.randf_range(-0.08, 0.08)
 
+# What the concept board is made of: rusted columns at the junction corners, a railed
+# catwalk across each crossing, small outflow pipes along the walls oozing green slime,
+# and red caged lanterns.
+func _build_junction_dressing(rust: Material) -> void:
+	var rail := StandardMaterial3D.new()
+	rail.albedo_color = Color(0.3, 0.14, 0.08)
+	rail.metallic = 0.6
+	rail.roughness = 0.55
+	for zc: float in JUNCTIONS:
+		# rusted steel columns at the four corners of the crossing
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				var c := CylinderMesh.new()
+				c.top_radius = 0.22
+				c.bottom_radius = 0.26
+				c.height = CEIL - BED_Y
+				c.radial_segments = 12
+				var p := Vector3(sx * (CH_HALF + 1.35), (CEIL + BED_Y) * 0.5, zc + sz * (CH_HALF + 1.35))
+				var body := StaticBody3D.new()
+				body.position = p
+				add_child(body)
+				var mi := MeshInstance3D.new()
+				mi.mesh = c
+				mi.material_override = rust
+				body.add_child(mi)
+				var col := CollisionShape3D.new()
+				var cs := CylinderShape3D.new()
+				cs.radius = 0.25
+				cs.height = c.height
+				col.shape = cs
+				body.add_child(col)
+				# flange bands
+				for y: float in [0.6, 2.4, 4.2]:
+					var fl := CylinderMesh.new()
+					fl.top_radius = 0.3
+					fl.bottom_radius = 0.3
+					fl.height = 0.1
+					_add_mesh(fl, Vector3(p.x, y, p.z), rail)
+		# railed catwalk crossing the side channel, above head height
+		var cw_y := 2.9
+		_add_box(Vector3(1.4, 0.1, CH_HALF * 2.0 + 3.2), Vector3(CH_HALF + 4.2, cw_y, zc), rail, false)
+		_add_box(Vector3(1.4, 0.1, CH_HALF * 2.0 + 3.2), Vector3(-CH_HALF - 4.2, cw_y, zc), rail, false)
+		for sx: float in [-1.0, 1.0]:
+			for side: float in [-0.65, 0.65]:
+				_add_box(Vector3(0.05, 0.05, CH_HALF * 2.0 + 3.2), Vector3(sx * (CH_HALF + 4.2) + side, cw_y + 0.95, zc), rail, false)
+				var k := -CH_HALF - 1.5
+				while k <= CH_HALF + 1.5:
+					_add_box(Vector3(0.04, 0.95, 0.04), Vector3(sx * (CH_HALF + 4.2) + side, cw_y + 0.48, zc + k), rail, false)
+					k += 1.0
+		# red caged lantern on each corner column
+		for sx: float in [-1.0, 1.0]:
+			var lp := Vector3(sx * (CH_HALF + 1.05), 2.3, zc + CH_HALF + 1.35)
+			var lm := BoxMesh.new()
+			lm.size = Vector3(0.16, 0.26, 0.16)
+			_add_mesh(lm, lp, Fx.glow_mat(Color(1.0, 0.35, 0.12), 3.5))
+			var ll := OmniLight3D.new()
+			ll.light_color = Color(1.0, 0.38, 0.15)
+			ll.light_energy = 1.2
+			ll.omni_range = 5.0
+			ll.position = lp
+			add_child(ll)
+	# small outflow pipes along both walls at the waterline, each oozing slime
+	var z := Z_START - 9.0
+	var pipe_ring := TorusMesh.new()
+	pipe_ring.inner_radius = 0.32
+	pipe_ring.outer_radius = 0.45
+	pipe_ring.rings = 16
+	pipe_ring.ring_segments = 8
+	var hole := CylinderMesh.new()
+	hole.top_radius = 0.34
+	hole.bottom_radius = 0.34
+	hole.height = 0.08
+	var blk := StandardMaterial3D.new()
+	blk.albedo_color = Color(0, 0, 0)
+	var i := 0
+	while z > Z_END + 6.0:
+		var near_j := false
+		for j: float in JUNCTIONS:
+			if absf(z - j) < CH_HALF + 3.0:
+				near_j = true
+		if not near_j:
+			var sx := -1.0 if i % 2 == 0 else 1.0
+			var p := Vector3(sx * (X_HALF - 0.03), 0.9, z)
+			var r := _add_mesh(pipe_ring, p, _pipe_mat)
+			r.rotation.z = PI * 0.5
+			var h := _add_mesh(hole, p + Vector3(sx * 0.02, 0, 0), blk)
+			h.rotation.z = PI * 0.5
+			var drip := BoxMesh.new()
+			drip.size = Vector3(0.05, 0.9, 0.3)
+			_add_mesh(drip, p + Vector3(-sx * 0.02, -0.55, 0), _slime)
+			var pool := CylinderMesh.new()
+			pool.top_radius = 0.6
+			pool.bottom_radius = 0.6
+			pool.height = 0.01
+			_add_mesh(pool, Vector3(p.x - sx * 0.5, 0.012, z), _slime)
+			if i % 2 == 0:
+				var gl := OmniLight3D.new()
+				gl.light_color = Color(0.3, 1.0, 0.25)
+				gl.light_energy = 0.8
+				gl.omni_range = 3.5
+				gl.position = p + Vector3(-sx * 0.8, 0.2, 0)
+				add_child(gl)
+		i += 1
+		z -= 7.0
+
 func _build_sewer_lights() -> void:
 	# dying caged lamps: dim, far apart; a red emergency light at each junction
 	for z in [Z_START - 5.0, -30.0, -57.0]:
 		_tube_light(Vector3(4.0 if int(z) % 2 == 0 else -4.0, CEIL - 0.6, z), Color(0.75, 0.85, 0.55), 2.2)
 	for zc: float in JUNCTIONS:
 		_emergency_lamp(Vector3(-X_HALF + 0.4, 3.4, zc + CH_HALF + 2.2))
-	_flicker_base = 1.6
+	_flicker_base = 0.9
 	_flicker_light = _tube_light(Vector3(-4.0, CEIL - 0.6, -44.0), Color(1.0, 0.15, 0.1), _flicker_base)
 	# moonlight down the exit shaft
 	var shaft_l := OmniLight3D.new()

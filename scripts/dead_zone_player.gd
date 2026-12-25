@@ -450,6 +450,7 @@ func _physics_process(delta: float) -> void:
 	_grenade_timer -= delta
 	_trap_timer -= delta
 	_update_cover(delta)
+	_assist_pull(delta)
 	if _jet != null and _jet.visible:
 		_jet_t -= delta
 		if _jet_t <= 0.0:
@@ -588,6 +589,7 @@ func _aim_dir() -> Vector3:
 func take_damage(amount: float) -> void:
 	if not alive:
 		return
+	Fx.buzz(clampi(int(amount * 2.5), 30, 120))
 	if in_cover and crouch > 0.6:
 		amount *= 0.35
 	hp = maxf(0.0, hp - amount)
@@ -689,7 +691,58 @@ var _shake := 0.0
 func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
 
+# Touch aim assist: how close is the nearest live Bombie to the crosshair (radians), and where.
+func _assist_target() -> Array:
+	var cam := camera
+	var fwd := -cam.global_transform.basis.z
+	var best_a := 1e9
+	var best_p := Vector3.ZERO
+	for b in get_tree().get_nodes_in_group("bombie"):
+		if b._dead:
+			continue
+		var p: Vector3 = b.global_position + Vector3(0, 1.15 * b.scale.y, 0)
+		var to := p - cam.global_position
+		var d := to.length()
+		if d > 30.0 or d < 0.5:
+			continue
+		var a := fwd.angle_to(to / d)
+		if a < best_a:
+			best_a = a
+			best_p = p
+	return [best_a, best_p]
+
+# Scales a touch-look drag: slows over a Bombie ("sticky" aim), nudges toward it while firing.
+func assisted_look(rel: Vector2, delta_hint: float = 0.016) -> Vector2:
+	if not Settings.aim_assist:
+		return rel
+	var t := _assist_target()
+	var a: float = t[0]
+	if a < 0.07:
+		rel *= 0.55
+	elif a < 0.14:
+		rel *= 0.8
+	return rel
+
+func _assist_pull(delta: float) -> void:
+	if not (Settings.aim_assist and Perf.low and _firing):
+		return
+	var t := _assist_target()
+	var a: float = t[0]
+	if a > 0.12 or a < 0.004:
+		return
+	var p: Vector3 = t[1]
+	var to := (p - camera.global_position).normalized()
+	var local := camera.global_transform.basis.inverse() * to
+	var yaw := atan2(-local.x, -local.z)
+	var pitch := atan2(local.y, Vector2(local.x, local.z).length())
+	var k := clampf(delta * 3.0, 0.0, 0.2)
+	rotate_y(yaw * k)
+	head.rotate_x(pitch * k)
+	head.rotation.x = clamp(head.rotation.x, pitch_min, pitch_max)
+
 func _recoil(k: float) -> void:
+	if k >= 0.9:
+		Fx.buzz(25)
 	_kick = minf(1.0, _kick + k)
 	var climb := k * (0.012 if aiming else 0.02)
 	head.rotation.x += climb

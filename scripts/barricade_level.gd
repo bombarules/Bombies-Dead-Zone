@@ -85,10 +85,7 @@ func _ready() -> void:
 	_concrete = _make_material(_concrete_texture(), 0.15, 0.8, 0.0)
 	_dark = _make_material(_concrete_texture(true), 0.15, 0.85, 0.0)
 	_rust = _make_material(_rust_texture(), 0.25, 0.8, 0.15)
-	var asphalt := StandardMaterial3D.new()
-	asphalt.albedo_color = Color(0.09, 0.09, 0.1)
-	asphalt.roughness = 0.18          # wet street: lamps and fires reflect in it
-	asphalt.metallic = 0.2
+	var asphalt := Props.asphalt_mat()
 	_add_box(Vector3(STREET * 2.0 + 20.0, 1.0, STREET * 2.0 + 20.0), Vector3(0, -0.5, 0), asphalt)
 	_build_blocks()
 	_build_fort()
@@ -213,9 +210,9 @@ func _build_fort() -> void:
 		add_child(w)
 		walls.append(w)
 	# wrecks at two corners, a pickup truck nosed into a third
-	_add_box(Vector3(2.0, 1.5, 4.4), Vector3(FORT - 0.4, 0.75, FORT - 0.4), _rust, true, 0.78)
-	_add_box(Vector3(2.0, 1.5, 4.4), Vector3(-FORT + 0.4, 0.75, -FORT + 0.4), _rust, true, -0.78)
-	_add_box(Vector3(2.1, 1.7, 5.2), Vector3(-FORT + 0.3, 0.85, FORT - 0.3), _rust, true, -0.78)
+	Props.car(self, Vector3(FORT - 0.4, 0, FORT - 0.4), 0.78, "burnt", 801)
+	Props.car(self, Vector3(-FORT + 0.4, 0, -FORT + 0.4), -0.78, "grey", 802)
+	Props.car(self, Vector3(-FORT + 0.3, 0, FORT - 0.3), -0.78, "white", 803)
 	# sandbags, crates and ammo inside
 	_add_box(Vector3(1.2, 0.8, 1.2), Vector3(3.5, 0.4, -3.5), _rust)
 	_add_box(Vector3(2.0, 0.6, 0.6), Vector3(-3.0, 0.3, 3.8), _concrete)
@@ -248,10 +245,7 @@ func _build_defences() -> void:
 					var p := n * (FORT - 0.75) + t * k * (2.2 + i * 0.8 + row * 0.4) + Vector3(0, 0.2 + row * 0.36, 0)
 					var mi := _add_mesh(bag, p, sand)
 					mi.rotation = Vector3(0, a + PI * 0.5, PI * 0.5)
-	var burnt := StandardMaterial3D.new()
-	burnt.albedo_color = Color(0.07, 0.06, 0.05)
-	burnt.roughness = 0.9
-	_add_box(Vector3(2.0, 1.3, 4.4), Vector3(-15.0, 0.65, 2.0), burnt, true, 1.2)
+	Props.car(self, Vector3(-15.0, 0, 2.0), 1.2, "burnt", 777)
 	_street_fire(Vector3(-15.0, 1.4, 2.0), 1.4)
 	_street_fire(Vector3(11.0, 0.3, 17.0), 1.0)
 	var rng := RandomNumberGenerator.new()
@@ -263,29 +257,12 @@ func _build_defences() -> void:
 			Vector3(cos(ang) * d, 0.1, sin(ang) * d), _concrete if i % 2 == 0 else _rust, false, rng.randf() * TAU)
 
 func _street_fire(p: Vector3, size: float) -> void:
-	var flame := Fx.glow_mat(Color(1.0, 0.45, 0.1), 5.0, 0.9)
-	for k in 3:
-		var fm := CylinderMesh.new()
-		fm.top_radius = 0.0
-		fm.bottom_radius = 0.4 * size
-		fm.height = 1.2 * size
-		_add_mesh(fm, p + Vector3(randf_range(-0.5, 0.5), 0.5 * size, randf_range(-0.6, 0.6)), flame)
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.5, 0.2)
-	l.light_energy = 3.0 * size
-	l.omni_range = 9.0 * size
-	l.position = p + Vector3(0, 1.2, 0)
-	add_child(l)
-	_fires.append([l, 3.0 * size, randf() * 9.0])
+	var l := Props.fire(self, p, size, true)
+	_fires.append([l, l.light_energy, randf() * 9.0])
 
 func _build_blocks() -> void:
-	var bld := StandardMaterial3D.new()
-	bld.albedo_color = Color(0.27, 0.25, 0.24)
-	bld.roughness = 0.9
-	var win_dark := StandardMaterial3D.new()
-	win_dark.albedo_color = Color(0.03, 0.03, 0.04)
-	win_dark.roughness = 0.2
-	var win_lit := Fx.glow_mat(Color(1.0, 0.7, 0.35), 1.4)
+	var bld := Props.facade_mat(0.1, Color(0.4, 0.37, 0.35))
+	var bld2 := Props.facade_mat(0.05, Color(0.3, 0.28, 0.27))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 909
 	# a ring of apartment blocks with streets between them
@@ -297,14 +274,10 @@ func _build_blocks() -> void:
 			var h := rng.randf_range(14.0, 24.0)
 			var c := n * (STREET + 6.0) + t * k * 20.0
 			var sz := Vector3(12.0, h, 28.0) if absf(n.x) > 0.5 else Vector3(28.0, h, 12.0)
-			_add_box(sz, c + Vector3(0, h * 0.5, 0), bld)
-			# windows on the street face
-			for row in int(h / 3.2):
-				for col in 6:
-					var wpos := c - n * (6.05) + t * (-10.0 + col * 4.0) + Vector3(0, 2.0 + row * 3.2, 0)
-					var wm := BoxMesh.new()
-					wm.size = Vector3(0.1, 1.4, 1.6) if absf(n.x) > 0.5 else Vector3(1.6, 1.4, 0.1)
-					_add_mesh(wm, wpos, win_lit if rng.randf() < 0.08 else win_dark)
+			_add_box(sz, c + Vector3(0, h * 0.5, 0), bld if (side + int(k)) % 2 == 0 else bld2)
+			# roof parapet + ground-floor shopfront band
+			_add_box(sz + Vector3(0.4, 0, 0.4) * Vector3(1, 0, 1) + Vector3(0, -h + 0.6, 0), c + Vector3(0, h + 0.3, 0), _dark)
+			_add_box((Vector3(0.3, 3.2, sz.z) if absf(n.x) > 0.5 else Vector3(sz.x, 3.2, 0.3)), c - n * (6.05) + Vector3(0, 1.6, 0), _dark)
 	# invisible bounds so nobody wanders off into the void between blocks
 	for side: int in 4:
 		var a := side * PI * 0.5
@@ -337,46 +310,14 @@ func _build_street_props() -> void:
 		drum.bottom_radius = 0.32
 		drum.height = 0.9
 		_add_mesh(drum, p + Vector3(0, 0.45, 0), _rust)
-		var flame := Fx.glow_mat(Color(1.0, 0.45, 0.1), 5.0, 0.9)
-		var fm := CylinderMesh.new()
-		fm.top_radius = 0.0
-		fm.bottom_radius = 0.28
-		fm.height = 0.7
-		_add_mesh(fm, p + Vector3(0, 1.2, 0), flame)
-		var l := OmniLight3D.new()
-		l.light_color = Color(1.0, 0.5, 0.2)
-		l.light_energy = 2.2
-		l.omni_range = 8.0
-		l.position = p + Vector3(0, 1.6, 0)
-		add_child(l)
-		_fires.append([l, 2.2, randf() * 9.0])
-	var spots := [[Vector3(-20, 0, 9), 0.4], [Vector3(19, 0, -18), 1.2], [Vector3(-8, 0, 22), 1.5], [Vector3(16, 0, 20), -0.3]]
+		var l := Props.fire(self, p + Vector3(0, 1.0, 0), 0.6, true)
+		_fires.append([l, l.light_energy, randf() * 9.0])
+	var spots := [[Vector3(-20, 0, 9), 0.4], [Vector3(19, 0, -18), 1.2], [Vector3(-8, 0, 22), 1.5], [Vector3(16, 0, 20), -0.3],
+		[Vector3(-22, 0, -16), 0.9], [Vector3(24, 0, 4), -1.2]]
+	var kinds := ["white", "burnt", "red", "blue", "grey", "burnt"]
 	for i in spots.size():
 		var sp: Array = spots[i]
-		var car: StaticBody3D = Destructibles.AlarmCar.new() if i % 2 == 0 else StaticBody3D.new()
-		car.position = sp[0]
-		car.rotation.y = sp[1]
-		var bm := BoxMesh.new()
-		bm.size = Vector3(1.9, 0.7, 4.4)
-		var mi := MeshInstance3D.new()
-		mi.mesh = bm
-		mi.material_override = _rust
-		mi.position = Vector3(0, 0.55, 0)
-		car.add_child(mi)
-		var bm2 := BoxMesh.new()
-		bm2.size = Vector3(1.7, 0.55, 2.2)
-		var mi2 := MeshInstance3D.new()
-		mi2.mesh = bm2
-		mi2.material_override = _rust
-		mi2.position = Vector3(0, 1.15, -0.2)
-		car.add_child(mi2)
-		var col := CollisionShape3D.new()
-		var cs := BoxShape3D.new()
-		cs.size = Vector3(2.0, 1.5, 4.5)
-		col.shape = cs
-		col.position = Vector3(0, 0.75, 0)
-		car.add_child(col)
-		add_child(car)
+		Props.car(self, sp[0], sp[1], kinds[i], 700 + i, i % 2 == 0)
 	_build_barrels([Vector3(-12, 0, -3), Vector3(-12.6, 0, -3.4), Vector3(12, 0, 6), Vector3(3, 0, -18), Vector3(-17, 0, 17)])
 	for c: Color in [Color(0.15, 0.3, 1.0), Color(1.0, 0.1, 0.1)]:
 		var l := OmniLight3D.new()
